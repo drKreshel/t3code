@@ -359,7 +359,7 @@ const make = Effect.gen(function* () {
     return false;
   });
 
-  /** The parent `parentId` names for a ticket on `boardId`, checked to stay one level deep. */
+  /** The parent `parentId` names for a ticket on `boardId`; any depth, never a cycle. */
   const findParent = Effect.fn("BoardsService.findParent")(function* (
     ticketId: string | null,
     boardId: string,
@@ -370,14 +370,16 @@ const make = Effect.gen(function* () {
     if (parent.board_id !== boardId) {
       return yield* fail("invalid", "The parent ticket must be on the same board.");
     }
-    if (parent.parent_id !== null) {
-      return yield* fail("invalid", "A sub-ticket cannot have sub-tickets of its own.");
-    }
     if (ticketId !== null) {
-      const children =
-        yield* sql`SELECT id FROM fork_tickets WHERE parent_id = ${ticketId} LIMIT 1`;
-      if (children.length > 0) {
-        return yield* fail("invalid", "A ticket with sub-tickets cannot become a sub-ticket.");
+      const ancestors = yield* sql<{ readonly id: string }>`
+        WITH RECURSIVE chain(id, parent_id) AS (
+          SELECT id, parent_id FROM fork_tickets WHERE id = ${parent.parent_id}
+          UNION
+          SELECT t.id, t.parent_id FROM fork_tickets t JOIN chain ON t.id = chain.parent_id
+        )
+        SELECT id FROM chain WHERE id = ${ticketId} LIMIT 1`;
+      if (ancestors.length > 0) {
+        return yield* fail("invalid", "A ticket cannot be filed under its own sub-ticket.");
       }
     }
     return parent;

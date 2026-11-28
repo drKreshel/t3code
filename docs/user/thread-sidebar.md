@@ -72,10 +72,16 @@ and sort; select a run to open its chat.
 ## Group tickets under a parent
 
 Give a ticket a **Parent** on its page, or use **Add sub-ticket** on the parent, to
-group work that belongs together. Sub-tickets stay off the board so it shows one card
-per piece of work; the parent's card counts how many reached the board's last column.
-Choose **Show sub-tickets** in the board's menu to see them all. A sub-ticket cannot
-have sub-tickets of its own. Remove the parent to put a ticket back on the board, and
+group work that belongs together. A sub-ticket can have sub-tickets of its own, at any
+depth. A board opens as a table: a parent row has a chevron that shows or hides its
+sub-tickets, and its progress counts how many of its direct sub-tickets reached the
+board's last column. Sorting a column reorders tickets next to their siblings, so a
+sub-ticket always stays under its parent. Select a row to read the ticket in a panel
+beside the table; the link to that view can be shared.
+
+Choose **Kanban** at the top of a board for columns of cards. There, sub-tickets stay
+off the board so it shows one card per piece of work, and **Show sub-tickets** in the
+board's menu shows them all. Remove the parent to put a ticket back on the board, and
 archiving a parent shows its sub-tickets again. Agents can set a parent when they
 create or update a ticket, so one chat can drive a parent and delegate each sub-ticket.
 

@@ -133,7 +133,7 @@ export const Ticket = Schema.Struct({
    * and agents read the required tickets' columns and decide.
    */
   requires: Schema.Array(TrimmedNonEmptyString),
-  /** The parent ticket on the same board; one level, so a parent never has a parent. */
+  /** The parent ticket on the same board; sub-tickets nest at any depth, never in a cycle. */
   parentId: Schema.NullOr(TrimmedNonEmptyString),
   criteria: Schema.Array(TicketCriterion),
   /** Scoped thread keys (`environmentId:threadId`) linked to this ticket. */
