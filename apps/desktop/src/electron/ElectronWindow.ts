@@ -124,6 +124,10 @@ export class ElectronWindow extends Context.Service<
       readonly senderId: number;
       readonly senderFrame: unknown;
     }) => Effect.Effect<boolean>;
+    /** The main window or app renderer window whose contents sent an IPC call. */
+    readonly appWindowForSender: (
+      senderId: number,
+    ) => Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly currentMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly focusedMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly setMain: (window: Electron.BrowserWindow) => Effect.Effect<void>;
@@ -190,6 +194,19 @@ export const make = Effect.gen(function* () {
       return Option.none<Electron.BrowserWindow>();
     }
     return main;
+  });
+
+  const appWindowForSender = Effect.fn("ElectronWindow.appWindowForSender")(function* (
+    senderId: number,
+  ) {
+    const main = yield* liveMain;
+    const candidates = Option.isSome(main)
+      ? [main.value, ...appRendererWindows]
+      : [...appRendererWindows];
+    return Option.fromNullishOr(
+      candidates.find((window) => !window.isDestroyed() && window.webContents.id === senderId) ??
+        null,
+    );
   });
 
   const currentMainOrFirst = Effect.gen(function* () {
@@ -271,17 +288,10 @@ export const make = Effect.gen(function* () {
       senderId,
       senderFrame,
     }) {
-      const main = yield* liveMain;
-      const candidates = Option.isSome(main)
-        ? [main.value, ...appRendererWindows]
-        : [...appRendererWindows];
-      return candidates.some(
-        (window) =>
-          !window.isDestroyed() &&
-          window.webContents.id === senderId &&
-          window.webContents.mainFrame === senderFrame,
-      );
+      const window = yield* appWindowForSender(senderId);
+      return Option.isSome(window) && window.value.webContents.mainFrame === senderFrame;
     }),
+    appWindowForSender,
     currentMainOrFirst,
     focusedMainOrFirst,
     setMain: Effect.fn("ElectronWindow.setMain")(function (window) {

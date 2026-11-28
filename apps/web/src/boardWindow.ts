@@ -16,6 +16,11 @@ export function openBoardWindow(route: string): void {
   void boardWindows?.open(route).catch(() => undefined);
 }
 
+/** From a board window, shows a route in the main window. */
+export function openInMainWindow(route: string): void {
+  void boardWindows?.openInMain(route).catch(() => undefined);
+}
+
 /**
  * A board window shows only the boards pages. Any other route, such as a
  * ticket's chat, opens in the main window instead and this window stays put.

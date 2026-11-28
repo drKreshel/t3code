@@ -61,9 +61,9 @@ import { usePickProjectKey, useProjectLookup } from "./useTicketActions";
 
 export interface BoardSearch {
   /** The table is the default; Kanban shows columns of cards. */
-  readonly view?: "kanban";
+  readonly view?: "kanban" | undefined;
   /** The ticket number open in the table's side panel. */
-  readonly ticket?: number;
+  readonly ticket?: number | undefined;
 }
 
 /** One board, as a table of nested tickets or as Kanban columns. */
@@ -89,7 +89,17 @@ export function BoardPage({
       </BoardsPageFrame>
     );
   }
-  return <BoardView board={board} viewById={model.viewById} search={search} />;
+  // Keyed so adding and settings state never carries over to another board.
+  return <BoardView key={board.id} board={board} viewById={model.viewById} search={search} />;
+}
+
+/** The board's view and open ticket, so a new window opens where this one is. */
+function boardWindowSearch(search: BoardSearch): string {
+  const params = new URLSearchParams();
+  if (search.view) params.set("view", search.view);
+  if (search.ticket !== undefined) params.set("ticket", String(search.ticket));
+  const query = params.toString();
+  return query ? `?${query}` : "";
 }
 
 /** The column new tickets land in: the first one. */
@@ -245,7 +255,7 @@ function BoardView({
             </Toggle>
           </ToggleGroup>
           <OpenInNewWindowButton
-            path={`/boards/${board.key}${search.view === "kanban" ? "?view=kanban" : ""}`}
+            path={`/boards/${board.key}${boardWindowSearch(search)}`}
             label="Open board in new window"
           />
           {needsYou > 0 ? (

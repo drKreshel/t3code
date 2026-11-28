@@ -1,6 +1,11 @@
 /** The routes a board window may load: the boards pages and nothing else. */
 export function isBoardsRoute(route: string): boolean {
-  return /^\/boards(?:[/?]|$)/.test(route) && !route.includes("\\");
+  const path = route.split("?")[0] ?? "";
+  return (
+    /^\/boards(?:[/?]|$)/.test(route) &&
+    isAppRoute(route) &&
+    !path.split("/").some((segment) => segment === "." || segment === "..")
+  );
 }
 
 /** An in-app route for the main window: one leading slash, never a scheme or another host. */

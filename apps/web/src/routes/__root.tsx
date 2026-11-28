@@ -102,6 +102,7 @@ export const Route = createRootRoute({
     }
     if (
       authGateState.status === "authenticated" &&
+      !isBoardWindow &&
       getDesktopSnapShotBridge() &&
       shouldResumeSnapShotSetupOnStartup() &&
       location.pathname !== "/settings/snap-shot"
@@ -199,6 +200,7 @@ function RootRouteBranch() {
         <AppSidebarLayout showSidebar={false}>
           <Outlet />
         </AppSidebarLayout>
+        <ConfirmDialogHost />
       </CommandPalette>
     );
   }

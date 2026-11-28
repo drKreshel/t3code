@@ -51,21 +51,32 @@ import { TicketWorkspaceSection } from "./WorkspaceSettings";
 import { OpenInNewWindowButton } from "./OpenInNewWindowButton";
 import { SubTicketProgressMeter } from "./SubTicketProgressMeter";
 import { TicketPins } from "./TicketPins";
+import { isBoardWindow, openInMainWindow } from "../../boardWindow";
 import { describeTicketEvent, subTicketProgress, ticketDescendantIds } from "./boards.logic";
 import { BoardsPageFrame, BoardsStatusMessage } from "./BoardsPageFrame";
 import { columnDotClass, PRIORITIES, PRIORITY_LABEL } from "./boardsPresentation";
 import { useBoardsModel, type TicketView } from "./useBoardsModel";
 import { usePickProjectKey, useProjectLookup, useStartTicketSession } from "./useTicketActions";
 
+export interface TicketSearch {
+  /** Set by a board window: drafts live in the window that makes them, so main starts the chat. */
+  readonly startSession?: "now" | "pick" | undefined;
+}
+
 /** A ticket's details, criteria, requirements, chats, comments, and timeline. */
 export function TicketPage({
   boardKey,
   ticketNumber,
+  search = {},
 }: {
   readonly boardKey: string;
   readonly ticketNumber: number;
+  readonly search?: TicketSearch;
 }) {
   const model = useBoardsModel();
+  const navigate = useNavigate();
+  const startSession = useStartTicketSession();
+  const startedRef = useRef<string | null>(null);
   const board = model.status === "ready" ? model.index.boardByKey.get(boardKey) : undefined;
   const view =
     model.status === "ready" && board
@@ -75,6 +86,20 @@ export function TicketPage({
         )
       : undefined;
   const label = `${boardKey}-${ticketNumber}`;
+  const startRequest =
+    view && search.startSession ? `${view.ticket.id}:${search.startSession}` : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- acts once on a start request a board window sent through the router, then clears it from the URL
+  useEffect(() => {
+    if (!view || !search.startSession || startRequest === startedRef.current) return;
+    startedRef.current = startRequest;
+    void navigate({
+      to: "/boards/$boardKey/$ticketNumber",
+      params: { boardKey, ticketNumber: String(ticketNumber) },
+      search: {},
+      replace: true,
+    });
+    void startSession(view, { pickProject: search.startSession === "pick" });
+  }, [boardKey, navigate, search.startSession, startRequest, startSession, ticketNumber, view]);
   if (model.status !== "ready" || !board || !view) {
     return (
       <BoardsPageFrame
@@ -115,8 +140,9 @@ export function TicketPage({
 }
 
 /**
- * Where ticket links lead. In the board's side panel, a ticket on the same
- * board opens in the panel; elsewhere links open the full ticket page.
+ * Where ticket links lead. In the board's side panel, a linked ticket opens in
+ * its board's panel (another board's table if it lives there); elsewhere links
+ * open the full ticket page.
  */
 const TicketLinkTargetContext = createContext<"page" | "panel">("page");
 
@@ -537,7 +563,14 @@ function SessionsSection({
   const knownKeys = new Set(view.threads.map((thread) => threadKeyOf(thread)));
   const unknownCount = view.ticket.threadKeys.filter((key) => !knownKeys.has(key)).length;
   const handleStart = (event: MouseEvent) => {
-    void startSession(view, { pickProject: event.shiftKey || event.altKey });
+    const pickProject = event.shiftKey || event.altKey;
+    if (isBoardWindow) {
+      openInMainWindow(
+        `/boards/${view.board.key}/${view.ticket.number}?startSession=${pickProject ? "pick" : "now"}`,
+      );
+      return;
+    }
+    void startSession(view, { pickProject });
   };
   return (
     <section className="flex flex-col gap-2">
@@ -873,6 +906,7 @@ function TicketNumberProperty({
 }) {
   const dispatch = useBoardsDispatch();
   const navigate = useNavigate();
+  const inPanel = use(TicketLinkTargetContext) === "panel";
   const { ticket, board } = view;
   const current = String(ticket.number);
   const save = async (input: HTMLInputElement) => {
@@ -889,6 +923,15 @@ function TicketNumberProperty({
       return;
     }
     // The ticket's URL carries its number.
+    if (inPanel) {
+      void navigate({
+        to: "/boards/$boardKey",
+        params: { boardKey: board.key },
+        search: (previous) => ({ ...previous, ticket: number }),
+        replace: true,
+      });
+      return;
+    }
     void navigate({
       to: "/boards/$boardKey/$ticketNumber",
       params: { boardKey: board.key, ticketNumber: value },
