@@ -223,13 +223,17 @@ function TicketRow({
   return (
     <TableRow
       data-state={selected ? "selected" : undefined}
+      aria-selected={selected}
       className="cursor-pointer"
       onClick={(event) => {
         // Links and buttons in the row act on their own.
         if (!(event.target as HTMLElement).closest("a, button")) onSelect();
       }}
     >
-      <TableCell className="w-full max-w-0">
+      <TableCell className="relative w-full max-w-0">
+        {selected ? (
+          <span aria-hidden className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-primary" />
+        ) : null}
         <div
           className="flex min-w-0 items-center gap-1.5"
           style={{ paddingLeft: `${row.depth * 1.25}rem` }}

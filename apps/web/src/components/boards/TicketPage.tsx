@@ -133,7 +133,7 @@ export function TicketBody({
       <Container>
         {/* Sized by its container, so the narrow side panel stacks the properties. */}
         <div className="@container">
-          <div className="grid gap-8 @3xl:grid-cols-[minmax(0,1fr)_16rem]">
+          <div className="grid gap-8 @2xl:grid-cols-[minmax(0,1fr)_14rem] @4xl:grid-cols-[minmax(0,1fr)_16rem]">
             <div className="flex min-w-0 flex-col gap-6">
               <TicketHeading view={view} readOnly={readOnly} />
               {view.attention ? <TicketAttentionBanner view={view} readOnly={readOnly} /> : null}
@@ -1056,7 +1056,7 @@ function TicketProperties({
   };
 
   return (
-    <aside className="flex flex-col gap-5 @3xl:sticky @3xl:top-6 @3xl:self-start">
+    <aside className="flex flex-col gap-5 @2xl:sticky @2xl:top-6 @2xl:self-start">
       <TicketPins threads={view.threads} />
       <TicketNumberProperty view={view} readOnly={readOnly} />
       <PropertyRow label="Column">
