@@ -156,3 +156,8 @@ export const COMPLETE_LEGACY_LOCAL_STORAGE_CHANNEL = "desktop:complete-legacy-lo
 export const RESTART_AUDIO_SERVICE_CHANNEL = "desktop:restart-audio-service";
 
 export const START_FILE_DRAG_CHANNEL = "desktop:start-file-drag";
+export const OPEN_BOARD_WINDOW_CHANNEL = "desktop:open-board-window";
+export const OPEN_IN_MAIN_WINDOW_CHANNEL = "desktop:open-in-main-window";
+export const MAIN_WINDOW_NAVIGATE_CHANNEL = "desktop:main-window-navigate";
+/** Passed to a board window's preload, which reports the window's role to the app. */
+export const BOARD_WINDOW_ARGUMENT = "--t3-board-window";

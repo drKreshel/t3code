@@ -29,7 +29,10 @@ import { getDesktopOrigin, getDesktopUrl } from "../electron/ElectronProtocol.ts
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import { isAppRoute, isBoardsRoute } from "./boardWindowRoutes.ts";
 import {
+  BOARD_WINDOW_ARGUMENT,
+  MAIN_WINDOW_NAVIGATE_CHANNEL,
   MENU_ACTION_CHANNEL,
   QUIT_SHORTCUT_CHANNEL,
   SNAP_SHOT_EVENT_CHANNEL,
@@ -152,6 +155,10 @@ export class DesktopWindow extends Context.Service<
     readonly zoomMain: (direction: MainWindowZoomDirection) => Effect.Effect<void>;
     readonly runMainContentsCommand: (command: MainWindowContentsCommand) => Effect.Effect<void>;
     readonly syncAppearance: Effect.Effect<void>;
+    /** A separate window showing only the boards pages, from a `/boards` route. */
+    readonly openBoardWindow: (route: string) => Effect.Effect<void, DesktopWindowError>;
+    /** Shows an app route in the main window and brings it forward. */
+    readonly navigateMain: (route: string) => Effect.Effect<void, DesktopWindowError>;
   }
 >()("@t3tools/desktop/window/DesktopWindow") {}
 
@@ -1228,7 +1235,63 @@ export const make = Effect.gen(function* () {
     yield* dispatch;
   });
 
+  const openBoardWindow = Effect.fn("desktop.window.openBoardWindow")(function* (route: string) {
+    if (!isBoardsRoute(route) || (yield* Ref.get(desktopState.quitting))) return;
+    const applicationUrl = getDesktopUrl(environment.isDevelopment);
+    const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+    const window = yield* electronWindow.create(
+      {
+        width: 1100,
+        height: 800,
+        minWidth: 560,
+        minHeight: 400,
+        show: false,
+        autoHideMenuBar: true,
+        backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
+        ...getIconOption(yield* assets.iconPaths, environment.platform),
+        title: environment.displayName,
+        ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
+        webPreferences: {
+          preload: environment.preloadPath,
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+          additionalArguments: [BOARD_WINDOW_ARGUMENT],
+        },
+      },
+      // Never the main window, but it loads the app, so its IPC is trusted like the main one.
+      { auxiliary: true, appRenderer: true },
+    );
+    // Same rules as the main window: in-app navigation stays, web links open in the browser.
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      if (Option.isSome(ElectronShell.parseWebExternalUrl(url))) {
+        void runPromise(electronShell.openExternal(url));
+      }
+      return { action: "deny" };
+    });
+    window.webContents.on("will-navigate", (event, url) => {
+      if (isSameOriginRendererNavigation({ applicationUrl, navigationUrl: url })) return;
+      event.preventDefault();
+      if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
+        void runPromise(electronShell.openExternal(url));
+      }
+    });
+    if (environment.platform === "darwin") {
+      window.webContents.on("did-finish-load", () => syncMacosWindowButtons(window));
+    }
+    window.once("ready-to-show", () => {
+      if (!window.isDestroyed()) window.show();
+    });
+    // The app uses hash history in Electron.
+    void window.loadURL(`${applicationUrl}#${route}`).catch(() => undefined);
+  });
+
   return DesktopWindow.of({
+    openBoardWindow,
+    navigateMain: Effect.fn("desktop.window.navigateMain")(function* (route) {
+      if (!isAppRoute(route)) return;
+      yield* dispatchRendererEvent(MAIN_WINDOW_NAVIGATE_CHANNEL, route);
+    }),
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),
     revealOrCreateMain,

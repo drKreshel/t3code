@@ -48,6 +48,7 @@ import { Textarea } from "../ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { TicketWorkspaceSection } from "./WorkspaceSettings";
+import { OpenInNewWindowButton } from "./OpenInNewWindowButton";
 import { SubTicketProgressMeter } from "./SubTicketProgressMeter";
 import { TicketPins } from "./TicketPins";
 import { describeTicketEvent, subTicketProgress, ticketDescendantIds } from "./boards.logic";
@@ -100,6 +101,12 @@ export function TicketPage({
         { label: board.name, boardIcon: board.icon ?? null, to: { boardKey } },
         { label: view.label },
       ]}
+      actions={
+        <OpenInNewWindowButton
+          path={`/boards/${board.key}/${view.ticket.number}`}
+          label="Open ticket in new window"
+        />
+      }
     >
       {/* Keyed so drafts never carry over when the page shows another ticket. */}
       <TicketBody key={view.ticket.id} view={view} viewById={model.viewById} />

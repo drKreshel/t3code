@@ -30,6 +30,7 @@ import { startThreadNotifications } from "./components/ThreadNotificationCoordin
 import { startGuideRunNotifications } from "./components/pullRequest/guide/PullRequestGuideRunCoordinator";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
+import { isBoardWindow, startBoardWindowRouting, startMainWindowNavigation } from "./boardWindow";
 import { isElectron } from "./env";
 import {
   subscribeComposerDraftModelReconciliation,
@@ -284,6 +285,13 @@ export function startAppServices(): AppRouter {
   startEnvironmentThemeRepaint();
   startThemeBackground();
   startBrowserChromeThemeSync(router);
+  // The main window owns app-wide work (notifications, migrations, previews), so a board
+  // window starting it too would repeat it.
+  if (isBoardWindow) {
+    startBoardWindowRouting(router);
+    return router;
+  }
+  startMainWindowNavigation(router);
   startDefaultThemeAdoption();
   startModelPreferencesMigration();
   startAgentOpenedPreviews();

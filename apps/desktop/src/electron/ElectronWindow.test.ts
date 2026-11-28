@@ -207,6 +207,47 @@ describe("ElectronWindow", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("trusts the top frame of the main window and of open app renderer windows", () =>
+    Effect.gen(function* () {
+      const electronWindow = yield* ElectronWindow.ElectronWindow;
+      const makeWindow = (id: number) => {
+        const listeners = new Map<string, () => void>();
+        const mainFrame = { id: `frame-${id}` };
+        return {
+          window: {
+            isDestroyed: () => false,
+            webContents: { id, mainFrame },
+            once: (event: string, listener: () => void) => listeners.set(event, listener),
+          },
+          mainFrame,
+          close: () => listeners.get("closed")?.(),
+        };
+      };
+      const main = makeWindow(1);
+      const board = makeWindow(2);
+      const other = makeWindow(3);
+      browserWindowMock
+        .mockImplementationOnce(function () {
+          return board.window;
+        })
+        .mockImplementationOnce(function () {
+          return other.window;
+        });
+      yield* electronWindow.create({}, { auxiliary: true, appRenderer: true });
+      yield* electronWindow.create({}, { auxiliary: true });
+      yield* electronWindow.setMain(main.window as unknown as Electron.BrowserWindow);
+      const trusts = (senderId: number, senderFrame: unknown) =>
+        electronWindow.isAppRendererFrame({ senderId, senderFrame });
+
+      assert.isTrue(yield* trusts(1, main.mainFrame));
+      assert.isTrue(yield* trusts(2, board.mainFrame));
+      assert.isFalse(yield* trusts(2, { id: "child-frame" }));
+      assert.isFalse(yield* trusts(3, other.mainFrame));
+      board.close();
+      assert.isFalse(yield* trusts(2, board.mainFrame));
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("never falls back to an auxiliary window as the main window", () =>
     Effect.gen(function* () {
       const electronWindow = yield* ElectronWindow.ElectronWindow;
