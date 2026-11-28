@@ -1,5 +1,6 @@
 import { RouterProvider } from "@tanstack/react-router";
 
+import { isBoardWindow } from "./boardWindow";
 import { ElectronBrowserHost } from "./browser/ElectronBrowserHost";
 import { QuitHoldOverlay } from "./components/QuitHoldOverlay";
 import { I18nProvider } from "./i18n/I18nProvider";
@@ -12,7 +13,8 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
     <I18nProvider>
       <AppAtomRegistryProvider>
         <RouterProvider router={router} />
-        <ElectronBrowserHost />
+        {/* Previews belong to the main window; a board window hosting them would close its tabs. */}
+        {isBoardWindow ? null : <ElectronBrowserHost />}
         <QuitHoldOverlay />
       </AppAtomRegistryProvider>
     </I18nProvider>

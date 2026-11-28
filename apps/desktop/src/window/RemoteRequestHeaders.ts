@@ -7,7 +7,8 @@ const REMOTE_REQUEST_URL_PATTERNS = ["http://*/*", "https://*/*", "ws://*/*", "w
 
 export interface MainWindowRequestHeaderPolicy {
   readonly desktopOrigin: string;
-  readonly mainWebContentsId: number;
+  /** The main window and board windows; other contents (previews, popups) keep their headers. */
+  readonly isAppWebContents: (webContentsId: number) => boolean;
   readonly clerkFrontendApiHostname?: string | undefined;
   readonly devServerOrigin?: string | undefined;
   readonly isDevelopment: boolean;
@@ -92,7 +93,9 @@ export function stripDesktopOriginHeaders(
   policy: MainWindowRequestHeaderPolicy,
   details: MainWindowRequestHeaderDetails,
 ): Record<string, string> | undefined {
-  if (details.webContentsId !== policy.mainWebContentsId) return undefined;
+  if (details.webContentsId === undefined || !policy.isAppWebContents(details.webContentsId)) {
+    return undefined;
+  }
   if (isSubframe(details)) return undefined;
   if (!hasExactDesktopOriginHeader(details.requestHeaders, policy.desktopOrigin)) {
     return undefined;

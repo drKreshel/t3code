@@ -358,6 +358,21 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.removeListener(IpcChannels.UPDATE_STATE_CHANNEL, wrappedListener);
     };
   },
+  boardWindows: {
+    // Electron hands webPreferences.additionalArguments to sandboxed preloads in process.argv.
+    isBoardWindow: process.argv.includes(IpcChannels.BOARD_WINDOW_ARGUMENT),
+    open: (route) => ipcRenderer.invoke(IpcChannels.OPEN_BOARD_WINDOW_CHANNEL, route),
+    openInMain: (route) => ipcRenderer.invoke(IpcChannels.OPEN_IN_MAIN_WINDOW_CHANNEL, route),
+    onNavigate: (listener) => {
+      const wrappedListener = (_event: Electron.IpcRendererEvent, route: unknown) => {
+        if (typeof route === "string") listener(route);
+      };
+      ipcRenderer.on(IpcChannels.MAIN_WINDOW_NAVIGATE_CHANNEL, wrappedListener);
+      return () => {
+        ipcRenderer.removeListener(IpcChannels.MAIN_WINDOW_NAVIGATE_CHANNEL, wrappedListener);
+      };
+    },
+  },
   webLinks: {
     setReady: (ready) => ipcRenderer.invoke(IpcChannels.WEB_LINK_READY_CHANNEL, ready),
     onOpen: (listener) => {

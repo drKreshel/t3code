@@ -110,12 +110,24 @@ export class ElectronWindowOperationError extends Schema.TaggedError<ElectronWin
 export class ElectronWindow extends Context.Service<
   ElectronWindow,
   {
-    /** Auxiliary windows are never returned as the main-or-first fallback. */
+    /**
+     * Auxiliary windows are never returned as the main-or-first fallback. An
+     * `appRenderer` window loads the app itself, so its IPC is trusted like the main window's.
+     */
     readonly create: (
       options: Electron.BrowserWindowConstructorOptions,
-      behavior?: { readonly auxiliary?: boolean },
+      behavior?: { readonly auxiliary?: boolean; readonly appRenderer?: boolean },
     ) => Effect.Effect<Electron.BrowserWindow, ElectronWindowCreateError>;
     readonly main: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
+    /** Whether an IPC sender is the top frame of the main window or of an app renderer window. */
+    readonly isAppRendererFrame: (sender: {
+      readonly senderId: number;
+      readonly senderFrame: unknown;
+    }) => Effect.Effect<boolean>;
+    /** The main window or app renderer window whose contents sent an IPC call. */
+    readonly appWindowForSender: (
+      senderId: number,
+    ) => Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly currentMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly focusedMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly setMain: (window: Electron.BrowserWindow) => Effect.Effect<void>;
@@ -148,6 +160,7 @@ export const make = Effect.gen(function* () {
   yield* Effect.addFinalizer(() => Effect.sync(() => windowsForegroundFocus?.close()));
   const mainWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const auxiliaryWindows = new WeakSet<Electron.BrowserWindow>();
+  const appRendererWindows = new Set<Electron.BrowserWindow>();
   const titleBarOverlayWindows = new WeakSet<Electron.BrowserWindow>();
 
   const listWindows = Effect.try({
@@ -181,6 +194,19 @@ export const make = Effect.gen(function* () {
       return Option.none<Electron.BrowserWindow>();
     }
     return main;
+  });
+
+  const appWindowForSender = Effect.fn("ElectronWindow.appWindowForSender")(function* (
+    senderId: number,
+  ) {
+    const main = yield* liveMain;
+    const candidates = Option.isSome(main)
+      ? [main.value, ...appRendererWindows]
+      : [...appRendererWindows];
+    return Option.fromNullishOr(
+      candidates.find((window) => !window.isDestroyed() && window.webContents.id === senderId) ??
+        null,
+    );
   });
 
   const currentMainOrFirst = Effect.gen(function* () {
@@ -245,6 +271,10 @@ export const make = Effect.gen(function* () {
         try: () => {
           const window = new Electron.BrowserWindow(options);
           if (behavior?.auxiliary === true) auxiliaryWindows.add(window);
+          if (behavior?.appRenderer === true) {
+            appRendererWindows.add(window);
+            window.once("closed", () => appRendererWindows.delete(window));
+          }
           if (options.titleBarOverlay !== undefined && options.titleBarOverlay !== false) {
             titleBarOverlayWindows.add(window);
           }
@@ -254,6 +284,14 @@ export const make = Effect.gen(function* () {
       });
     }),
     main: liveMain,
+    isAppRendererFrame: Effect.fn("ElectronWindow.isAppRendererFrame")(function* ({
+      senderId,
+      senderFrame,
+    }) {
+      const window = yield* appWindowForSender(senderId);
+      return Option.isSome(window) && window.value.webContents.mainFrame === senderFrame;
+    }),
+    appWindowForSender,
     currentMainOrFirst,
     focusedMainOrFirst,
     setMain: Effect.fn("ElectronWindow.setMain")(function (window) {

@@ -1255,6 +1255,17 @@ export interface DesktopBridge {
     setReady: (ready: boolean) => Promise<void>;
     onOpen: (listener: (url: string) => void) => () => void;
   };
+  /** Boards in their own windows. Optional so test bridges can leave it out. */
+  boardWindows?: {
+    /** True in a board window, which shows only the boards pages. */
+    readonly isBoardWindow: boolean;
+    /** Opens a `/boards` route in a new window. */
+    open: (route: string) => Promise<void>;
+    /** Shows an app route in the main window and brings it forward. */
+    openInMain: (route: string) => Promise<void>;
+    /** The main window hears routes sent from board windows here. */
+    onNavigate: (listener: (route: string) => void) => () => void;
+  };
   appActivation: {
     setReady: (ready: boolean) => Promise<void>;
     complete: (response: DesktopAppActivationResponse) => Promise<void>;

@@ -199,7 +199,7 @@ it.layer(TestLayer)("BoardsService", (it) => {
     }),
   );
 
-  it.effect("files sub-tickets one level deep under a parent on the same board", () =>
+  it.effect("files sub-tickets under a parent on the same board", () =>
     Effect.gen(function* () {
       const boardId = yield* createdId({ type: "board.create", name: "Epics", key: "EPIC" });
       const otherBoardId = yield* createdId({ type: "board.create", name: "Other", key: "OTH" });
@@ -225,7 +225,6 @@ it.layer(TestLayer)("BoardsService", (it) => {
       for (const command of [
         { type: "ticket.setParent", ticketId: parent, parentId: parent },
         { type: "ticket.setParent", ticketId: elsewhere, parentId: parent },
-        { type: "ticket.setParent", ticketId: loose, parentId: child },
         { type: "ticket.setParent", ticketId: parent, parentId: loose },
       ] as const) {
         assert.equal((yield* Effect.flip(dispatch(command))).code, "invalid");
@@ -253,6 +252,44 @@ it.layer(TestLayer)("BoardsService", (it) => {
         ["parent.set", "EPIC-1"],
         ["parent.removed", "EPIC-1"],
       ]);
+    }),
+  );
+
+  it.effect("nests sub-tickets at any depth and refuses a cycle", () =>
+    Effect.gen(function* () {
+      const boardId = yield* createdId({ type: "board.create", name: "Deep", key: "DEEP" });
+      const top = yield* createdId({ type: "ticket.create", boardId, title: "Payments" });
+      const middle = yield* createdId({
+        type: "ticket.create",
+        boardId,
+        title: "Checkout",
+        parentId: top,
+      });
+      const leaf = yield* createdId({
+        type: "ticket.create",
+        boardId,
+        title: "Card form",
+        parentId: middle,
+      });
+      const loose = yield* createdId({ type: "ticket.create", boardId, title: "Receipts" });
+      // A ticket with sub-tickets can itself move under another ticket.
+      yield* dispatch({ type: "ticket.setParent", ticketId: top, parentId: loose });
+      const parentOf = (id: string) =>
+        Effect.map(snapshot, (next) => next.tickets.find((ticket) => ticket.id === id)!.parentId);
+      assert.equal(yield* parentOf(leaf), middle);
+      assert.equal(yield* parentOf(top), loose);
+
+      for (const [ticketId, parentId] of [
+        [loose, leaf],
+        [top, middle],
+        [middle, leaf],
+      ] as const) {
+        const error = yield* Effect.flip(
+          dispatch({ type: "ticket.setParent", ticketId, parentId }),
+        );
+        assert.equal(error.code, "invalid");
+      }
+      assert.equal(yield* parentOf(loose), null);
     }),
   );
 

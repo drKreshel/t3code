@@ -74,6 +74,8 @@ function layerElectronWindow(destroyAll: Effect.Effect<void> = Effect.void) {
     main: Effect.die("unexpected main window read"),
     currentMainOrFirst: Effect.die("unexpected current window read"),
     focusedMainOrFirst: Effect.die("unexpected focused window read"),
+    isAppRendererFrame: () => Effect.succeed(false),
+    appWindowForSender: () => Effect.succeedNone,
     setMain: () => Effect.void,
     clearMain: () => Effect.void,
     prepareReveal: () => Effect.succeed(false),
@@ -105,6 +107,8 @@ function layerDesktopWindow(
     dispatchSnapShotEvent: () => Effect.void,
     zoomMain: () => Effect.void,
     runMainContentsCommand: () => Effect.void,
+    openBoardWindow: () => Effect.void,
+    navigateMain: () => Effect.void,
     syncAppearance: Effect.void,
   });
 }

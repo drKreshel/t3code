@@ -18,19 +18,21 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { Board, BoardColumn } from "@t3tools/contracts";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   EllipsisIcon,
   FolderIcon,
+  KanbanIcon,
   LinkIcon,
   ListTreeIcon,
   PinIcon,
   PinOffIcon,
   PlusIcon,
   SettingsIcon,
+  TableIcon,
 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
@@ -41,6 +43,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import {
   positionBetween,
   resolveTicketStatusIndicator,
@@ -49,13 +52,28 @@ import {
   ticketsByColumn,
 } from "./boards.logic";
 import { BoardSettingsDialog } from "./BoardSettingsDialog";
+import { BoardTable } from "./BoardTable";
 import { BoardsPageFrame, BoardsStatusMessage } from "./BoardsPageFrame";
 import { columnDotClass, PRIORITY_LABEL } from "./boardsPresentation";
+import { OpenInNewWindowButton } from "./OpenInNewWindowButton";
 import { useBoardsModel, type TicketView } from "./useBoardsModel";
 import { usePickProjectKey, useProjectLookup } from "./useTicketActions";
 
-/** One board's columns of tickets, with drag between and within columns. */
-export function BoardPage({ boardKey }: { readonly boardKey: string }) {
+export interface BoardSearch {
+  /** The table is the default; Kanban shows columns of cards. */
+  readonly view?: "kanban" | undefined;
+  /** The ticket number open in the table's side panel. */
+  readonly ticket?: number | undefined;
+}
+
+/** One board, as a table of nested tickets or as Kanban columns. */
+export function BoardPage({
+  boardKey,
+  search,
+}: {
+  readonly boardKey: string;
+  readonly search: BoardSearch;
+}) {
   const model = useBoardsModel();
   const board = model.status === "ready" ? model.index.boardByKey.get(boardKey) : undefined;
   if (model.status !== "ready" || !board) {
@@ -71,7 +89,17 @@ export function BoardPage({ boardKey }: { readonly boardKey: string }) {
       </BoardsPageFrame>
     );
   }
-  return <BoardView board={board} viewById={model.viewById} />;
+  // Keyed so adding and settings state never carries over to another board.
+  return <BoardView key={board.id} board={board} viewById={model.viewById} search={search} />;
+}
+
+/** The board's view and open ticket, so a new window opens where this one is. */
+function boardWindowSearch(search: BoardSearch): string {
+  const params = new URLSearchParams();
+  if (search.view) params.set("view", search.view);
+  if (search.ticket !== undefined) params.set("ticket", String(search.ticket));
+  const query = params.toString();
+  return query ? `?${query}` : "";
 }
 
 /** The column new tickets land in: the first one. */
@@ -82,11 +110,15 @@ function defaultColumnId(board: Board): string | null {
 function BoardView({
   board,
   viewById,
+  search,
 }: {
   readonly board: Board;
   readonly viewById: ReadonlyMap<string, TicketView>;
+  readonly search: BoardSearch;
 }) {
   const dispatch = useBoardsDispatch();
+  const navigate = useNavigate();
+  const layout = search.view === "kanban" ? "kanban" : "table";
   const lookupProject = useProjectLookup();
   const pickProjectKey = usePickProjectKey();
   const defaultProject = lookupProject(board.defaultProjectKey);
@@ -199,6 +231,33 @@ function BoardView({
       crumbs={[{ label: board.name, boardIcon: board.icon ?? null }]}
       actions={
         <>
+          <ToggleGroup
+            aria-label="Board layout"
+            value={[layout]}
+            onValueChange={(next) => {
+              const value = next[0];
+              if (value !== "table" && value !== "kanban") return;
+              void navigate({
+                to: "/boards/$boardKey",
+                params: { boardKey: board.key },
+                search: (previous) => {
+                  const { view: _view, ...rest } = previous;
+                  return value === "kanban" ? { ...rest, view: "kanban" as const } : rest;
+                },
+              });
+            }}
+          >
+            <Toggle value="table" aria-label="Table">
+              <TableIcon />
+            </Toggle>
+            <Toggle value="kanban" aria-label="Kanban">
+              <KanbanIcon />
+            </Toggle>
+          </ToggleGroup>
+          <OpenInNewWindowButton
+            path={`/boards/${board.key}${boardWindowSearch(search)}`}
+            label="Open board in new window"
+          />
           {needsYou > 0 ? (
             <Badge variant="warning" size="sm">
               {needsYou} need{needsYou === 1 ? "s" : ""} you
@@ -271,7 +330,7 @@ function BoardView({
                 {board.pinnedAt === null ? <PinIcon /> : <PinOffIcon />}
                 {board.pinnedAt === null ? "Pin to sidebar" : "Unpin from sidebar"}
               </MenuItem>
-              {hasSubTickets ? (
+              {layout === "kanban" && hasSubTickets ? (
                 <MenuItem onClick={() => setShowSubTickets((shown) => !shown)}>
                   <ListTreeIcon />
                   {showSubTickets ? "Hide sub-tickets" : "Show sub-tickets"}
@@ -304,35 +363,45 @@ function BoardView({
           This board is archived. Restore it from the board menu to change it.
         </p>
       ) : null}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCorners}
-        onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
-        onDragEnd={(event) => void handleDragEnd(event)}
-        onDragCancel={() => {
-          setActiveId(null);
-          setDragOrder(null);
-        }}
-      >
-        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-(--workspace-gutter-start) pt-2 pb-4">
-          {columns.map((column) => (
-            <BoardColumnView
-              key={column.id}
-              board={board}
-              column={column}
-              views={(order.get(column.id) ?? []).flatMap((id) => {
-                const view = viewById.get(id);
-                return view ? [view] : [];
-              })}
-              adding={addingColumnId === column.id}
-              onAddingChange={(adding) => setAddingColumnId(adding ? column.id : null)}
-              justDraggedRef={justDraggedRef}
-            />
-          ))}
-        </div>
-        <DragOverlay>{activeView ? <TicketCard view={activeView} overlay /> : null}</DragOverlay>
-      </DndContext>
+      {layout === "table" ? (
+        <BoardTable
+          board={board}
+          viewById={viewById}
+          selectedNumber={search.ticket}
+          adding={addingColumnId !== null}
+          onAddingChange={(adding) => setAddingColumnId(adding ? defaultColumnId(board) : null)}
+        />
+      ) : (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragEnd={(event) => void handleDragEnd(event)}
+          onDragCancel={() => {
+            setActiveId(null);
+            setDragOrder(null);
+          }}
+        >
+          <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-(--workspace-gutter-start) pt-2 pb-4">
+            {columns.map((column) => (
+              <BoardColumnView
+                key={column.id}
+                board={board}
+                column={column}
+                views={(order.get(column.id) ?? []).flatMap((id) => {
+                  const view = viewById.get(id);
+                  return view ? [view] : [];
+                })}
+                adding={addingColumnId === column.id}
+                onAddingChange={(adding) => setAddingColumnId(adding ? column.id : null)}
+                justDraggedRef={justDraggedRef}
+              />
+            ))}
+          </div>
+          <DragOverlay>{activeView ? <TicketCard view={activeView} overlay /> : null}</DragOverlay>
+        </DndContext>
+      )}
       <BoardSettingsDialog board={board} open={settingsOpen} onOpenChange={setSettingsOpen} />
     </BoardsPageFrame>
   );

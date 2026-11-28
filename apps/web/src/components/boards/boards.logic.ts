@@ -1,3 +1,4 @@
+import type { Sort } from "../scheduledTasks/scheduledTasks.logic";
 import type { ThreadStatusPill } from "../Sidebar.logic";
 import type { Board, BoardsSnapshot, Ticket, TicketEvent } from "@t3tools/contracts";
 
@@ -149,18 +150,152 @@ export function ticketsByColumn(
   return byColumn;
 }
 
-/** How many of a parent's sub-tickets reached the board's last column. */
+export interface SubTicketProgress {
+  readonly done: number;
+  readonly total: number;
+  /** Whole percent, rounded down so a parent shows 100% only when every child is done. */
+  readonly percent: number;
+  readonly columnName: string;
+}
+
+/**
+ * How many of a parent's direct sub-tickets reached the board's last column.
+ * Deeper levels count on their own parent's row, not here.
+ */
 export function subTicketProgress(
   board: Board,
   subTickets: ReadonlyArray<Ticket>,
-): { readonly done: number; readonly total: number; readonly columnName: string } | null {
+): SubTicketProgress | null {
   const last = board.columns.toSorted((a, b) => b.position - a.position)[0];
   if (subTickets.length === 0 || !last) return null;
+  const done = subTickets.filter((ticket) => ticket.columnId === last.id).length;
   return {
-    done: subTickets.filter((ticket) => ticket.columnId === last.id).length,
+    done,
     total: subTickets.length,
+    percent: Math.floor((done / subTickets.length) * 100),
     columnName: last.name,
   };
+}
+
+/**
+ * A board's live tickets by parent id; `null` holds the roots. A sub-ticket
+ * whose parent is archived or gone is a root, so it never disappears.
+ */
+function ticketChildrenByParent(
+  board: Board,
+  tickets: ReadonlyArray<Ticket>,
+): Map<string | null, Ticket[]> {
+  const live = tickets.filter(
+    (ticket) => ticket.boardId === board.id && ticket.archivedAt === null,
+  );
+  const liveIds = new Set(live.map((ticket) => ticket.id));
+  const children = new Map<string | null, Ticket[]>();
+  for (const ticket of live) {
+    const parentId =
+      ticket.parentId !== null && liveIds.has(ticket.parentId) ? ticket.parentId : null;
+    const list = children.get(parentId);
+    if (list) list.push(ticket);
+    else children.set(parentId, [ticket]);
+  }
+  return children;
+}
+
+/** Ids of every ticket under `ticketId`, at any depth. */
+export function ticketDescendantIds(
+  ticketId: string,
+  tickets: ReadonlyArray<Pick<Ticket, "id" | "parentId">>,
+): Set<string> {
+  const childrenOf = new Map<string, string[]>();
+  for (const ticket of tickets) {
+    if (ticket.parentId === null) continue;
+    const list = childrenOf.get(ticket.parentId);
+    if (list) list.push(ticket.id);
+    else childrenOf.set(ticket.parentId, [ticket.id]);
+  }
+  const found = new Set<string>();
+  const stack = [...(childrenOf.get(ticketId) ?? [])];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (found.has(id) || id === ticketId) continue;
+    found.add(id);
+    stack.push(...(childrenOf.get(id) ?? []));
+  }
+  return found;
+}
+
+export type TicketSortKey = "number" | "status" | "priority" | "progress";
+
+/** Board order: by column, then by place in the column. */
+export const DEFAULT_TICKET_SORT: Sort<TicketSortKey> = { key: "status", descending: false };
+/** Progress starts with the most finished parents. */
+export const TICKET_SORT_DESCENDING_FIRST: ReadonlyArray<TicketSortKey> = ["progress"];
+
+const PRIORITY_RANK: Record<Ticket["priority"], number> = {
+  urgent: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+  none: 4,
+};
+
+export interface TicketTreeRow {
+  readonly ticket: Ticket;
+  readonly depth: number;
+  readonly children: ReadonlyArray<Ticket>;
+  readonly expanded: boolean;
+}
+
+/**
+ * The table's rows: each parent followed by its sub-tickets when expanded.
+ * Sorting orders siblings only, so a sub-ticket always stays under its parent.
+ * Ascending status follows the board's column order; ascending priority puts
+ * urgent first; tickets without sub-tickets sort after any progress.
+ */
+export function ticketTreeRows(
+  board: Board,
+  tickets: ReadonlyArray<Ticket>,
+  collapsed: ReadonlySet<string>,
+  sort: Sort<TicketSortKey> = DEFAULT_TICKET_SORT,
+): TicketTreeRow[] {
+  const children = ticketChildrenByParent(board, tickets);
+  const columnRank = new Map(
+    board.columns.toSorted((a, b) => a.position - b.position).map((column, i) => [column.id, i]),
+  );
+  const progressOf = (ticket: Ticket) => {
+    const progress = subTicketProgress(board, children.get(ticket.id) ?? []);
+    return progress ? progress.done / progress.total : null;
+  };
+  const primary = (a: Ticket, b: Ticket): number => {
+    switch (sort.key) {
+      case "number":
+        return a.number - b.number;
+      case "status":
+        return (
+          (columnRank.get(a.columnId) ?? Infinity) - (columnRank.get(b.columnId) ?? Infinity) ||
+          a.position - b.position
+        );
+      case "priority":
+        return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+      case "progress":
+        return (progressOf(a) ?? 0) - (progressOf(b) ?? 0);
+    }
+  };
+  const sign = sort.descending ? -1 : 1;
+  // Tickets without sub-tickets have no progress, so they go last either way.
+  const missing = (ticket: Ticket) => sort.key === "progress" && progressOf(ticket) === null;
+  const compare = (a: Ticket, b: Ticket) =>
+    Number(missing(a)) - Number(missing(b)) || sign * primary(a, b) || a.number - b.number;
+  const rows: TicketTreeRow[] = [];
+  const visit = (parentId: string | null, depth: number) => {
+    for (const ticket of (children.get(parentId) ?? []).toSorted(compare)) {
+      const own = children.get(ticket.id) ?? [];
+      const expanded = own.length > 0 && !collapsed.has(ticket.id);
+      rows.push({ ticket, depth, children: own, expanded });
+      if (expanded) visit(ticket.id, depth + 1);
+    }
+  };
+  visit(null, 0);
+  return rows;
 }
 
 /**

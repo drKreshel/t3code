@@ -95,7 +95,7 @@ export const TicketSummary = Schema.Struct({
   flag: FlagSummary,
   linkedChats: Schema.Int,
   parent: Schema.NullOr(Schema.String).annotate({ description: "The parent ticket's key." }),
-  subTickets: Schema.Int,
+  subTickets: Schema.Int.annotate({ description: "How many direct sub-tickets it has." }),
 });
 export type TicketSummary = typeof TicketSummary.Type;
 
@@ -131,7 +131,10 @@ export const TicketDetailResult = Schema.Struct({
   ),
   subTickets: Schema.Array(
     Schema.Struct({ key: Schema.String, title: Schema.String, column: Schema.String }),
-  ).annotate({ description: "This parent's sub-tickets, with the column each sits in." }),
+  ).annotate({
+    description:
+      "This ticket's direct sub-tickets, with the column each sits in. Read a sub-ticket to see its own.",
+  }),
   latestHandoff: Schema.NullOr(Schema.String),
   comments: Schema.Array(
     Schema.Struct({
@@ -203,7 +206,9 @@ const ListTicketsTool = Tool.make("list_tickets", {
   parameters: Schema.Struct({
     board: Schema.optional(TrimmedNonEmptyString.annotate({ description: "Board key like WEB." })),
     column: Schema.optional(ColumnRef),
-    parent: Schema.optional(TicketRef.annotate({ description: "Only this ticket's sub-tickets." })),
+    parent: Schema.optional(
+      TicketRef.annotate({ description: "Only this ticket's direct sub-tickets, one level down." }),
+    ),
     query: Schema.optional(TrimmedNonEmptyString),
     includeArchived: Schema.optional(Schema.Boolean),
   }),
@@ -393,7 +398,7 @@ const CreateTicketTool = Tool.make("create_ticket", {
     parent: Schema.optional(
       TicketRef.annotate({
         description:
-          "Key of a ticket on the same board to file this one under as a sub-ticket. A sub-ticket cannot have its own.",
+          "Key of a ticket on the same board to file this one under as a sub-ticket. Sub-tickets can have their own sub-tickets.",
       }),
     ),
     useThisChatsProject: Schema.optional(
@@ -441,7 +446,7 @@ const UpdateTicketTool = Tool.make("update_ticket", {
     parent: Schema.optional(
       Schema.NullOr(TicketRef).annotate({
         description:
-          "Key of a ticket on the same board to make this a sub-ticket of; null makes it top-level again.",
+          "Key of a ticket on the same board to make this a sub-ticket of, at any depth but never under its own sub-ticket; null makes it top-level again.",
       }),
     ),
   }),

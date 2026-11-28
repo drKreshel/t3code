@@ -9,7 +9,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
+  ChevronUpIcon,
   FolderIcon,
   MessageSquarePlusIcon,
   PlusIcon,
@@ -17,8 +19,18 @@ import {
   UnlinkIcon,
   XIcon,
 } from "lucide-react";
-import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
+import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import { useBoardsDispatch, useTicketDetail } from "../../state/boards";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
@@ -36,22 +48,35 @@ import { Textarea } from "../ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { TicketWorkspaceSection } from "./WorkspaceSettings";
+import { OpenInNewWindowButton } from "./OpenInNewWindowButton";
+import { SubTicketProgressMeter } from "./SubTicketProgressMeter";
 import { TicketPins } from "./TicketPins";
-import { describeTicketEvent } from "./boards.logic";
+import { isBoardWindow, openInMainWindow } from "../../boardWindow";
+import { describeTicketEvent, subTicketProgress, ticketDescendantIds } from "./boards.logic";
 import { BoardsPageFrame, BoardsStatusMessage } from "./BoardsPageFrame";
 import { columnDotClass, PRIORITIES, PRIORITY_LABEL } from "./boardsPresentation";
 import { useBoardsModel, type TicketView } from "./useBoardsModel";
 import { usePickProjectKey, useProjectLookup, useStartTicketSession } from "./useTicketActions";
 
+export interface TicketSearch {
+  /** Set by a board window: drafts live in the window that makes them, so main starts the chat. */
+  readonly startSession?: "now" | "pick" | undefined;
+}
+
 /** A ticket's details, criteria, requirements, chats, comments, and timeline. */
 export function TicketPage({
   boardKey,
   ticketNumber,
+  search = {},
 }: {
   readonly boardKey: string;
   readonly ticketNumber: number;
+  readonly search?: TicketSearch;
 }) {
   const model = useBoardsModel();
+  const navigate = useNavigate();
+  const startSession = useStartTicketSession();
+  const startedRef = useRef<string | null>(null);
   const board = model.status === "ready" ? model.index.boardByKey.get(boardKey) : undefined;
   const view =
     model.status === "ready" && board
@@ -61,6 +86,20 @@ export function TicketPage({
         )
       : undefined;
   const label = `${boardKey}-${ticketNumber}`;
+  const startRequest =
+    view && search.startSession ? `${view.ticket.id}:${search.startSession}` : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- acts once on a start request a board window sent through the router, then clears it from the URL
+  useEffect(() => {
+    if (!view || !search.startSession || startRequest === startedRef.current) return;
+    startedRef.current = startRequest;
+    void navigate({
+      to: "/boards/$boardKey/$ticketNumber",
+      params: { boardKey, ticketNumber: String(ticketNumber) },
+      search: {},
+      replace: true,
+    });
+    void startSession(view, { pickProject: search.startSession === "pick" });
+  }, [boardKey, navigate, search.startSession, startRequest, startSession, ticketNumber, view]);
   if (model.status !== "ready" || !board || !view) {
     return (
       <BoardsPageFrame
@@ -87,6 +126,12 @@ export function TicketPage({
         { label: board.name, boardIcon: board.icon ?? null, to: { boardKey } },
         { label: view.label },
       ]}
+      actions={
+        <OpenInNewWindowButton
+          path={`/boards/${board.key}/${view.ticket.number}`}
+          label="Open ticket in new window"
+        />
+      }
     >
       {/* Keyed so drafts never carry over when the page shows another ticket. */}
       <TicketBody key={view.ticket.id} view={view} viewById={model.viewById} />
@@ -94,55 +139,82 @@ export function TicketPage({
   );
 }
 
-function TicketBody({
+/**
+ * Where ticket links lead. In the board's side panel, a linked ticket opens in
+ * its board's panel (another board's table if it lives there); elsewhere links
+ * open the full ticket page.
+ */
+const TicketLinkTargetContext = createContext<"page" | "panel">("page");
+
+/** The ticket's sections, on its page or in the board's side panel. */
+export function TicketBody({
   view,
   viewById,
+  layout = "page",
 }: {
   readonly view: TicketView;
   readonly viewById: ReadonlyMap<string, TicketView>;
+  readonly layout?: "page" | "panel";
 }) {
   const detail = useTicketDetail(view.ticket.id);
   const comments = detail?.comments ?? [];
   const handoff = comments.toReversed().find((comment) => comment.isHandoff) ?? null;
   const readOnly = view.board.archivedAt !== null || view.ticket.archivedAt !== null;
+  const Container = layout === "page" ? PageContainer : PanelContainer;
   return (
-    <WorkspacePageContainer width="expanded">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <TicketHeading view={view} readOnly={readOnly} />
-          {view.attention ? <TicketAttentionBanner view={view} readOnly={readOnly} /> : null}
-          {handoff ? (
-            <FoldedCard
-              defaultOpen={false}
-              preview={handoff.body}
-              title={
-                <span className="text-xs font-medium text-muted-foreground">Latest handoff</span>
-              }
-            >
-              <ChatMarkdown text={handoff.body} cwd={undefined} isStreaming={false} />
-            </FoldedCard>
-          ) : null}
-          <DescriptionSection view={view} readOnly={readOnly} />
-          <CriteriaSection view={view} readOnly={readOnly} />
-          <SessionsSection view={view} readOnly={readOnly} />
-          <TicketWorkspaceSection
-            ticketId={view.ticket.id}
-            boardId={view.board.id}
-            projectKey={view.ticket.projectKey ?? view.board.defaultProjectKey}
-            readOnly={readOnly}
-          />
-          <CommentsSection
-            view={view}
-            comments={comments}
-            loading={detail === null}
-            readOnly={readOnly}
-          />
-          <TimelineSection events={detail?.events ?? []} />
+    <TicketLinkTargetContext value={layout}>
+      <Container>
+        {/* Sized by its container, so the narrow side panel stacks the properties. */}
+        <div className="@container">
+          <div className="grid gap-8 @2xl:grid-cols-[minmax(0,1fr)_14rem] @4xl:grid-cols-[minmax(0,1fr)_16rem]">
+            <div className="flex min-w-0 flex-col gap-6">
+              <TicketHeading view={view} readOnly={readOnly} />
+              {view.attention ? <TicketAttentionBanner view={view} readOnly={readOnly} /> : null}
+              {handoff ? (
+                <FoldedCard
+                  defaultOpen={false}
+                  preview={handoff.body}
+                  title={
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Latest handoff
+                    </span>
+                  }
+                >
+                  <ChatMarkdown text={handoff.body} cwd={undefined} isStreaming={false} />
+                </FoldedCard>
+              ) : null}
+              <DescriptionSection view={view} readOnly={readOnly} />
+              <SubTicketsSection view={view} viewById={viewById} readOnly={readOnly} />
+              <CriteriaSection view={view} readOnly={readOnly} />
+              <SessionsSection view={view} readOnly={readOnly} />
+              <TicketWorkspaceSection
+                ticketId={view.ticket.id}
+                boardId={view.board.id}
+                projectKey={view.ticket.projectKey ?? view.board.defaultProjectKey}
+                readOnly={readOnly}
+              />
+              <CommentsSection
+                view={view}
+                comments={comments}
+                loading={detail === null}
+                readOnly={readOnly}
+              />
+              <TimelineSection events={detail?.events ?? []} />
+            </div>
+            <TicketProperties view={view} viewById={viewById} readOnly={readOnly} />
+          </div>
         </div>
-        <TicketProperties view={view} viewById={viewById} readOnly={readOnly} />
-      </div>
-    </WorkspacePageContainer>
+      </Container>
+    </TicketLinkTargetContext>
   );
+}
+
+function PageContainer({ children }: { readonly children: ReactNode }) {
+  return <WorkspacePageContainer width="expanded">{children}</WorkspacePageContainer>;
+}
+
+function PanelContainer({ children }: { readonly children: ReactNode }) {
+  return <div className="flex flex-col px-5 pt-4 pb-12">{children}</div>;
 }
 
 function TicketHeading({
@@ -256,10 +328,134 @@ function DescriptionSection({
           </div>
         </div>
       ) : description.trim() ? (
-        <ChatMarkdown text={description} cwd={undefined} isStreaming={false} />
+        <ContainedMarkdown text={description} />
       ) : (
         <p className="text-sm text-muted-foreground">No description.</p>
       )}
+    </section>
+  );
+}
+
+/** Taller descriptions fold to this height so the sections below stay in reach. */
+const DESCRIPTION_FOLD_REM = 20;
+
+function ContainedMarkdown({ text }: { readonly text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures rendered markdown height, which images and fonts change after render
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!content) return;
+    const measure = () => {
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      setOverflows(content.offsetHeight > DESCRIPTION_FOLD_REM * rem);
+    };
+    measure();
+    return observeResize(content, measure);
+  }, []);
+  const folded = overflows && !expanded;
+  return (
+    <div className="flex flex-col gap-1">
+      <div
+        className={cn(
+          folded &&
+            "max-h-80 overflow-hidden [mask-image:linear-gradient(to_bottom,black_75%,transparent)]",
+        )}
+      >
+        <div ref={contentRef}>
+          <ChatMarkdown text={text} cwd={undefined} isStreaming={false} />
+        </div>
+      </div>
+      {overflows ? (
+        <Button
+          className="self-start"
+          size="xs"
+          variant="ghost"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
+          {expanded ? "Show less" : "Show more"}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Sub-tickets right under the description, with how many reached the last column. */
+function SubTicketsSection({
+  view,
+  viewById,
+  readOnly,
+}: {
+  readonly view: TicketView;
+  readonly viewById: ReadonlyMap<string, TicketView>;
+  readonly readOnly: boolean;
+}) {
+  const dispatch = useBoardsDispatch();
+  const { ticket } = view;
+  const children = view.subTickets.flatMap((child) => {
+    const childView = viewById.get(child.id);
+    return childView ? [childView] : [];
+  });
+  // A ticket's own ancestors cannot become its sub-tickets.
+  const ancestors = new Set<string>();
+  for (
+    let current = view.parent;
+    current !== null && !ancestors.has(current.id);
+    current = viewById.get(current.id)?.parent ?? null
+  ) {
+    ancestors.add(current.id);
+  }
+  const candidates = [...viewById.values()]
+    .filter(
+      (candidate) =>
+        candidate.ticket.id !== ticket.id &&
+        candidate.ticket.boardId === ticket.boardId &&
+        candidate.ticket.archivedAt === null &&
+        candidate.ticket.parentId !== ticket.id &&
+        !ancestors.has(candidate.ticket.id),
+    )
+    .toSorted((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  if (children.length === 0 && (readOnly || candidates.length === 0)) return null;
+  const progress = subTicketProgress(view.board, view.subTickets);
+  return (
+    <section className="flex flex-col gap-2">
+      <SectionHeading
+        actions={progress ? <SubTicketProgressMeter progress={progress} /> : undefined}
+      >
+        Sub-tickets
+      </SectionHeading>
+      {children.length > 0 ? (
+        <ul className="flex flex-col gap-1">
+          {children.map((childView) => (
+            <LinkedTicketItem
+              key={childView.ticket.id}
+              view={childView}
+              removeLabel={readOnly ? null : `Remove sub-ticket ${childView.label}`}
+              onRemove={() =>
+                void dispatch({
+                  type: "ticket.setParent",
+                  ticketId: childView.ticket.id,
+                  parentId: null,
+                })
+              }
+            />
+          ))}
+        </ul>
+      ) : null}
+      {!readOnly ? (
+        <div className="max-w-80">
+          <TicketPicker
+            label="Add sub-ticket"
+            candidates={candidates}
+            onPick={(childId) =>
+              void dispatch({ type: "ticket.setParent", ticketId: childId, parentId: ticket.id })
+            }
+          />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -367,7 +563,14 @@ function SessionsSection({
   const knownKeys = new Set(view.threads.map((thread) => threadKeyOf(thread)));
   const unknownCount = view.ticket.threadKeys.filter((key) => !knownKeys.has(key)).length;
   const handleStart = (event: MouseEvent) => {
-    void startSession(view, { pickProject: event.shiftKey || event.altKey });
+    const pickProject = event.shiftKey || event.altKey;
+    if (isBoardWindow) {
+      openInMainWindow(
+        `/boards/${view.board.key}/${view.ticket.number}?startSession=${pickProject ? "pick" : "now"}`,
+      );
+      return;
+    }
+    void startSession(view, { pickProject });
   };
   return (
     <section className="flex flex-col gap-2">
@@ -703,6 +906,7 @@ function TicketNumberProperty({
 }) {
   const dispatch = useBoardsDispatch();
   const navigate = useNavigate();
+  const inPanel = use(TicketLinkTargetContext) === "panel";
   const { ticket, board } = view;
   const current = String(ticket.number);
   const save = async (input: HTMLInputElement) => {
@@ -719,6 +923,15 @@ function TicketNumberProperty({
       return;
     }
     // The ticket's URL carries its number.
+    if (inPanel) {
+      void navigate({
+        to: "/boards/$boardKey",
+        params: { boardKey: board.key },
+        search: (previous) => ({ ...previous, ticket: number }),
+        replace: true,
+      });
+      return;
+    }
     void navigate({
       to: "/boards/$boardKey/$ticketNumber",
       params: { boardKey: board.key, ticketNumber: value },
@@ -762,21 +975,38 @@ function LinkedTicketItem({
   readonly onRemove: () => void;
 }) {
   const column = view.board.columns.find((candidate) => candidate.id === view.ticket.columnId);
+  const inPanel = use(TicketLinkTargetContext) === "panel";
+  const linkContent = (
+    <>
+      <span className="font-mono text-xs text-muted-foreground">{view.label}</span>{" "}
+      {view.ticket.title}
+      <span className="text-xs text-muted-foreground">
+        {" · "}
+        {column?.name ?? ""}
+      </span>
+    </>
+  );
   return (
     <li className="group/linked flex min-w-0 items-center gap-2 text-sm">
       <span className={cn("size-2 shrink-0 rounded-full", columnDotClass(column?.color ?? null))} />
-      <Link
-        className="min-w-0 truncate hover:underline"
-        to="/boards/$boardKey/$ticketNumber"
-        params={{ boardKey: view.board.key, ticketNumber: String(view.ticket.number) }}
-      >
-        <span className="font-mono text-xs text-muted-foreground">{view.label}</span>{" "}
-        {view.ticket.title}
-        <span className="text-xs text-muted-foreground">
-          {" · "}
-          {column?.name ?? ""}
-        </span>
-      </Link>
+      {inPanel ? (
+        <Link
+          className="min-w-0 truncate hover:underline"
+          to="/boards/$boardKey"
+          params={{ boardKey: view.board.key }}
+          search={(previous) => ({ ...previous, ticket: view.ticket.number })}
+        >
+          {linkContent}
+        </Link>
+      ) : (
+        <Link
+          className="min-w-0 truncate hover:underline"
+          to="/boards/$boardKey/$ticketNumber"
+          params={{ boardKey: view.board.key, ticketNumber: String(view.ticket.number) }}
+        >
+          {linkContent}
+        </Link>
+      )}
       {removeLabel !== null ? (
         <span className="ml-auto opacity-0 group-hover/linked:opacity-100 focus-within:opacity-100">
           <Button aria-label={removeLabel} size="icon-xs" variant="ghost" onClick={onRemove}>
@@ -856,24 +1086,19 @@ function TicketProperties({
     )
     .toSorted((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   const parentView = ticket.parentId === null ? undefined : viewById.get(ticket.parentId);
-  const subTicketViews = view.subTickets.flatMap((child) => {
-    const childView = viewById.get(child.id);
-    return childView ? [childView] : [];
-  });
-  // One level: parents are top-level, and a ticket with sub-tickets cannot become one.
-  const topLevelOnBoard = [...viewById.values()]
+  const descendants = ticketDescendantIds(
+    ticket.id,
+    [...viewById.values()].map((candidate) => candidate.ticket),
+  );
+  const parentCandidates = [...viewById.values()]
     .filter(
       (candidate) =>
         candidate.ticket.id !== ticket.id &&
         candidate.ticket.boardId === ticket.boardId &&
         candidate.ticket.archivedAt === null &&
-        candidate.ticket.parentId === null,
+        !descendants.has(candidate.ticket.id),
     )
     .toSorted((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
-  const parentCandidates = topLevelOnBoard;
-  const subTicketCandidates = topLevelOnBoard.filter(
-    (candidate) => candidate.subTickets.length === 0,
-  );
 
   const moveTo = (columnId: string) => {
     if (columnId === ticket.columnId) return;
@@ -881,7 +1106,7 @@ function TicketProperties({
   };
 
   return (
-    <aside className="flex flex-col gap-5 lg:sticky lg:top-6 lg:self-start">
+    <aside className="flex flex-col gap-5 @2xl:sticky @2xl:top-6 @2xl:self-start">
       <TicketPins threads={view.threads} />
       <TicketNumberProperty view={view} readOnly={readOnly} />
       <PropertyRow label="Column">
@@ -1000,60 +1225,27 @@ function TicketProperties({
           />
         ) : null}
       </PropertyRow>
-      {view.subTickets.length === 0 ? (
-        <PropertyRow label="Parent">
-          {parentView ? (
-            <ul className="flex flex-col gap-1">
-              <LinkedTicketItem
-                view={parentView}
-                removeLabel={readOnly ? null : `Remove from ${parentView.label}`}
-                onRemove={() =>
-                  void dispatch({ type: "ticket.setParent", ticketId: ticket.id, parentId: null })
-                }
-              />
-            </ul>
-          ) : !readOnly ? (
-            <TicketPicker
-              label="Set parent ticket"
-              candidates={parentCandidates}
-              onPick={(parentId) =>
-                void dispatch({ type: "ticket.setParent", ticketId: ticket.id, parentId })
+      <PropertyRow label="Parent">
+        {parentView ? (
+          <ul className="flex flex-col gap-1">
+            <LinkedTicketItem
+              view={parentView}
+              removeLabel={readOnly ? null : `Remove from ${parentView.label}`}
+              onRemove={() =>
+                void dispatch({ type: "ticket.setParent", ticketId: ticket.id, parentId: null })
               }
             />
-          ) : null}
-        </PropertyRow>
-      ) : null}
-      {ticket.parentId === null ? (
-        <PropertyRow label="Sub-tickets">
-          {subTicketViews.length > 0 ? (
-            <ul className="flex flex-col gap-1">
-              {subTicketViews.map((childView) => (
-                <LinkedTicketItem
-                  key={childView.ticket.id}
-                  view={childView}
-                  removeLabel={readOnly ? null : `Remove sub-ticket ${childView.label}`}
-                  onRemove={() =>
-                    void dispatch({
-                      type: "ticket.setParent",
-                      ticketId: childView.ticket.id,
-                      parentId: null,
-                    })
-                  }
-                />
-              ))}
-            </ul>
-          ) : null}
-          {!readOnly ? (
-            <TicketPicker
-              label="Add sub-ticket"
-              candidates={subTicketCandidates}
-              onPick={(childId) =>
-                void dispatch({ type: "ticket.setParent", ticketId: childId, parentId: ticket.id })
-              }
-            />
-          ) : null}
-        </PropertyRow>
-      ) : null}
+          </ul>
+        ) : !readOnly ? (
+          <TicketPicker
+            label="Set parent ticket"
+            candidates={parentCandidates}
+            onPick={(parentId) =>
+              void dispatch({ type: "ticket.setParent", ticketId: ticket.id, parentId })
+            }
+          />
+        ) : null}
+      </PropertyRow>
       <PropertyRow label="Dates">
         <p className="text-xs text-muted-foreground">
           Created {formatRelativeTimeLabel(ticket.createdAt)}, updated{" "}

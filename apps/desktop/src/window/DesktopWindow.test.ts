@@ -47,7 +47,11 @@ import * as ElectronMenu from "../electron/ElectronMenu.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
-import { SNAP_SHOT_EVENT_CHANNEL } from "../ipc/channels.ts";
+import {
+  BOARD_WINDOW_ARGUMENT,
+  MAIN_WINDOW_NAVIGATE_CHANNEL,
+  SNAP_SHOT_EVENT_CHANNEL,
+} from "../ipc/channels.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
 import {
@@ -319,6 +323,8 @@ function layerTest(input: {
       input.focusedWindow === undefined
         ? Ref.get(input.mainWindow)
         : Effect.succeedSome(input.focusedWindow),
+    isAppRendererFrame: () => Effect.succeed(false),
+    appWindowForSender: () => Effect.succeedNone,
     setMain: (window) => Ref.set(input.mainWindow, Option.some(window)),
     clearMain: () => Ref.set(input.mainWindow, Option.none()),
     prepareReveal: () => Effect.succeed(false),
@@ -450,6 +456,8 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
       main: Ref.get(mainWindow),
       currentMainOrFirst,
       focusedMainOrFirst: currentMainOrFirst,
+      isAppRendererFrame: () => Effect.succeed(false),
+      appWindowForSender: () => Effect.succeedNone,
       setMain: (window) => Ref.set(mainWindow, Option.some(window)),
       clearMain: () => Ref.set(mainWindow, Option.none()),
       prepareReveal: () => Effect.succeed(false),
@@ -1679,6 +1687,57 @@ describe("DesktopWindow", () => {
           return callback.mock.lastCall?.[0];
         });
         assert.deepEqual(answers, [false, true]);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("opens only boards routes in a board window", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      const createCount = yield* Ref.make(0);
+      const createdWindowOptions: Electron.BrowserWindowConstructorOptions[] = [];
+      const layer = layerTest({
+        window: fakeWindow.window,
+        createCount,
+        mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+        createdWindowOptions,
+      });
+
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.openBoardWindow("/settings");
+        yield* desktopWindow.openBoardWindow("/boards/../settings");
+        assert.equal(yield* Ref.get(createCount), 0);
+
+        yield* desktopWindow.openBoardWindow("/boards/WEB?ticket=3");
+        assert.equal(yield* Ref.get(createCount), 1);
+        assert.deepEqual(createdWindowOptions[0]?.webPreferences?.additionalArguments, [
+          BOARD_WINDOW_ARGUMENT,
+        ]);
+        assert.isTrue(
+          String(fakeWindow.loadURL.mock.lastCall?.[0]).endsWith("#/boards/WEB?ticket=3"),
+        );
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("sends only in-app routes from a board window to the main window", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      const layer = layerTest({
+        window: fakeWindow.window,
+        createCount: yield* Ref.make(0),
+        mainWindow: yield* Ref.make(Option.some(fakeWindow.window)),
+      });
+
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.navigateMain("//evil.test/x");
+        yield* desktopWindow.navigateMain("/env-1/thread-1");
+        const sent = fakeWindow.send.mock.calls.filter(
+          ([channel]) => channel === MAIN_WINDOW_NAVIGATE_CHANNEL,
+        );
+        assert.deepEqual(sent, [[MAIN_WINDOW_NAVIGATE_CHANNEL, "/env-1/thread-1"]]);
       }).pipe(Effect.provide(layer));
     }),
   );

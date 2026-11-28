@@ -44,6 +44,7 @@ import { Button } from "../components/ui/button";
 import { StandalonePage, StandalonePageHeader } from "../components/ui/standalone-page";
 import { SharedTooltipProvider } from "../components/ui/shared-tooltip";
 import { AnchoredToastProvider, ToastProvider } from "../components/ui/toast";
+import { isBoardWindow } from "../boardWindow";
 import { isElectron } from "../env";
 import { useClientSettings } from "../hooks/useSettings";
 import {
@@ -101,6 +102,7 @@ export const Route = createRootRoute({
     }
     if (
       authGateState.status === "authenticated" &&
+      !isBoardWindow &&
       getDesktopSnapShotBridge() &&
       shouldResumeSnapShotSetupOnStartup() &&
       location.pathname !== "/settings/snap-shot"
@@ -188,6 +190,19 @@ function RootRouteBranch() {
   const isWelcome = pathname === "/welcome";
   if (authGateState.status !== "authenticated" && authGateState.status !== "hosted-static") {
     return <Outlet />;
+  }
+
+  // The main window runs the app's hosts and dialogs; a board window shows only its page.
+  // The palette stays: boards pick a ticket's project through it.
+  if (isBoardWindow) {
+    return (
+      <CommandPalette>
+        <AppSidebarLayout showSidebar={false}>
+          <Outlet />
+        </AppSidebarLayout>
+        <ConfirmDialogHost />
+      </CommandPalette>
+    );
   }
 
   // Settings can reopen /welcome mid-session, so it mounts everything the app does except the

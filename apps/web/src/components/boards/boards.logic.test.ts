@@ -11,7 +11,9 @@ import {
   ticketAttention,
   threadAttention,
   subTicketProgress,
+  ticketDescendantIds,
   ticketsByColumn,
+  ticketTreeRows,
   ticketRequirements,
   ticketsNewlyFlagged,
   ticketChatOpener,
@@ -171,8 +173,120 @@ describe("subTicketProgress", () => {
         ticket("a", { columnId: "done" }),
         ticket("b", { columnId: "review" }),
       ]),
-    ).toEqual({ done: 1, total: 2, columnName: "Done" });
+    ).toEqual({ done: 1, total: 2, percent: 50, columnName: "Done" });
     expect(subTicketProgress(board, [])).toBeNull();
+  });
+
+  it("rounds down so only a finished parent shows 100%", () => {
+    const children = [
+      ...Array.from({ length: 16 }, (_, i) => ticket(`d${i}`, { columnId: "done" })),
+      ticket("open"),
+    ];
+    expect(subTicketProgress(board, children)).toMatchObject({ done: 16, total: 17, percent: 94 });
+  });
+});
+
+describe("ticketTreeRows", () => {
+  // EPIC > (API > DB, UI), plus a loose ticket. Positions differ from numbers on purpose.
+  const tree = [
+    ticket("epic", { number: 1, columnId: "review", priority: "low" }),
+    ticket("api", { number: 2, parentId: "epic", columnId: "done", position: 1 }),
+    ticket("db", { number: 3, parentId: "api", columnId: "done" }),
+    ticket("ui", { number: 4, parentId: "epic", columnId: "todo", priority: "urgent" }),
+    ticket("loose", { number: 5, columnId: "todo", priority: "high" }),
+  ];
+  const shape = (rows: ReturnType<typeof ticketTreeRows>) =>
+    rows.map((row) => `${"  ".repeat(row.depth)}${row.ticket.id}`);
+
+  it("nests sub-tickets at any depth under their parent", () => {
+    expect(shape(ticketTreeRows(board, tree, new Set()))).toEqual([
+      "loose",
+      "epic",
+      "  ui",
+      "  api",
+      "    db",
+    ]);
+  });
+
+  it("hides a collapsed parent's whole subtree and keeps its children count", () => {
+    const rows = ticketTreeRows(board, tree, new Set(["epic"]));
+    expect(shape(rows)).toEqual(["loose", "epic"]);
+    expect(rows[1]).toMatchObject({ expanded: false });
+    expect(rows[1]!.children.map((child) => child.id)).toEqual(["api", "ui"]);
+    expect(shape(ticketTreeRows(board, tree, new Set(["api"])))).toEqual([
+      "loose",
+      "epic",
+      "  ui",
+      "  api",
+    ]);
+  });
+
+  it("sorts siblings only, so children never leave their parent", () => {
+    const byStatusDesc = ticketTreeRows(board, tree, new Set(), {
+      key: "status",
+      descending: true,
+    });
+    expect(shape(byStatusDesc)).toEqual(["epic", "  api", "    db", "  ui", "loose"]);
+    const byPriority = ticketTreeRows(board, tree, new Set(), {
+      key: "priority",
+      descending: false,
+    });
+    // The urgent sub-ticket leads among its siblings, not above the high-priority root.
+    expect(shape(byPriority)).toEqual(["loose", "epic", "  ui", "  api", "    db"]);
+    const byNumber = ticketTreeRows(board, tree, new Set(), { key: "number", descending: true });
+    expect(shape(byNumber)).toEqual(["loose", "epic", "  ui", "  api", "    db"]);
+  });
+
+  it("sorts by progress with tickets that have no sub-tickets last", () => {
+    const rows = ticketTreeRows(board, tree, new Set(), { key: "progress", descending: true });
+    // api is 1/1 done, epic 1/2; loose and ui have none.
+    expect(shape(rows)).toEqual(["epic", "  api", "    db", "  ui", "loose"]);
+    const ascending = ticketTreeRows(board, tree, new Set(), {
+      key: "progress",
+      descending: false,
+    });
+    expect(shape(ascending)).toEqual(["epic", "  api", "    db", "  ui", "loose"]);
+    const twoParents = [
+      ...tree,
+      ticket("solo", { number: 6 }),
+      ticket("kid", { number: 7, parentId: "solo" }),
+    ];
+    // solo is 0/1 done, epic 1/2: ascending puts the less finished parent first.
+    expect(
+      shape(
+        ticketTreeRows(board, twoParents, new Set(["epic"]), {
+          key: "progress",
+          descending: false,
+        }),
+      ),
+    ).toEqual(["solo", "  kid", "epic", "loose"]);
+  });
+
+  it("keeps a sub-ticket whose parent is archived or on another board as a root", () => {
+    const rows = ticketTreeRows(
+      board,
+      [
+        ticket("gone", { number: 1, archivedAt: "2026-01-01" }),
+        ticket("child", { number: 2, parentId: "gone" }),
+        ticket("other", { number: 3, boardId: "b2" }),
+      ],
+      new Set(),
+    );
+    expect(shape(rows)).toEqual(["child"]);
+  });
+});
+
+describe("ticketDescendantIds", () => {
+  it("finds every level under a ticket, not its ancestors", () => {
+    const tickets = [
+      { id: "a", parentId: null },
+      { id: "b", parentId: "a" },
+      { id: "c", parentId: "b" },
+      { id: "d", parentId: null },
+    ];
+    expect([...ticketDescendantIds("a", tickets)].toSorted()).toEqual(["b", "c"]);
+    expect([...ticketDescendantIds("b", tickets)]).toEqual(["c"]);
+    expect(ticketDescendantIds("d", tickets).size).toBe(0);
   });
 });
 

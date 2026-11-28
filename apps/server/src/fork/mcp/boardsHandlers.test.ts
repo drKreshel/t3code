@@ -240,6 +240,15 @@ describe("boards toolkit handlers", () => {
         ["SALON-2", "SALON-1", 0],
         ["SALON-3", null, 0],
       ]);
+
+      // A sub-ticket can have its own; reads and filters stay one level down.
+      yield* call("create_ticket", { board: "SALON", title: "Card fields", parent: "SALON-2" });
+      expect(
+        (yield* call("get_ticket", { ticket: "SALON-2" })).subTickets.map((child) => child.key),
+      ).toEqual(["SALON-4"]);
+      expect(
+        (yield* call("list_tickets", { parent: "SALON-1" })).tickets.map((ticket) => ticket.key),
+      ).toEqual(["SALON-2"]);
     }).pipe(Effect.provide(BoardsTestLayer)),
   );
   it.effect("creates a board and a linked ticket the chat can then read without a key", () =>

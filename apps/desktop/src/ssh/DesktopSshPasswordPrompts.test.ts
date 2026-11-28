@@ -97,6 +97,8 @@ function layerElectronWindow(window: ReturnType<typeof makeTestWindow>["window"]
       main: Effect.succeedSome(window as Electron.BrowserWindow),
       currentMainOrFirst: Effect.succeedSome(window as Electron.BrowserWindow),
       focusedMainOrFirst: Effect.succeedSome(window as Electron.BrowserWindow),
+      isAppRendererFrame: () => Effect.succeed(false),
+      appWindowForSender: () => Effect.succeedNone,
       setMain: () => Effect.void,
       clearMain: () => Effect.void,
       prepareReveal: () => Effect.succeed(false),
