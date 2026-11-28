@@ -4,10 +4,15 @@ import { BoardPage, type BoardSearch } from "../components/boards/BoardPage";
 
 export const Route = createFileRoute("/boards/$boardKey/")({
   validateSearch: (raw: Record<string, unknown>): BoardSearch => {
-    const ticket = Number(raw.ticket);
+    // Only a number or digits: `?ticket=true` parses to a boolean, and Number(true) is 1.
+    const ticket =
+      typeof raw.ticket === "number" || (typeof raw.ticket === "string" && /^\d+$/.test(raw.ticket))
+        ? Number(raw.ticket)
+        : Number.NaN;
+    // Explicit undefined: the router keeps raw query keys a route leaves out.
     return {
-      ...(raw.view === "kanban" ? { view: "kanban" as const } : {}),
-      ...(Number.isInteger(ticket) && ticket > 0 ? { ticket } : {}),
+      view: raw.view === "kanban" ? "kanban" : undefined,
+      ticket: Number.isInteger(ticket) && ticket > 0 ? ticket : undefined,
     };
   },
   component: BoardRouteView,

@@ -241,6 +241,25 @@ describe("ticketTreeRows", () => {
     const rows = ticketTreeRows(board, tree, new Set(), { key: "progress", descending: true });
     // api is 1/1 done, epic 1/2; loose and ui have none.
     expect(shape(rows)).toEqual(["epic", "  api", "    db", "  ui", "loose"]);
+    const ascending = ticketTreeRows(board, tree, new Set(), {
+      key: "progress",
+      descending: false,
+    });
+    expect(shape(ascending)).toEqual(["epic", "  api", "    db", "  ui", "loose"]);
+    const twoParents = [
+      ...tree,
+      ticket("solo", { number: 6 }),
+      ticket("kid", { number: 7, parentId: "solo" }),
+    ];
+    // solo is 0/1 done, epic 1/2: ascending puts the less finished parent first.
+    expect(
+      shape(
+        ticketTreeRows(board, twoParents, new Set(["epic"]), {
+          key: "progress",
+          descending: false,
+        }),
+      ),
+    ).toEqual(["solo", "  kid", "epic", "loose"]);
   });
 
   it("keeps a sub-ticket whose parent is archived or on another board as a root", () => {

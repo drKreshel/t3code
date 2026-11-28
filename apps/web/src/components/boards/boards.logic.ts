@@ -263,7 +263,7 @@ export function ticketTreeRows(
   );
   const progressOf = (ticket: Ticket) => {
     const progress = subTicketProgress(board, children.get(ticket.id) ?? []);
-    return progress ? progress.done / progress.total : -1;
+    return progress ? progress.done / progress.total : null;
   };
   const primary = (a: Ticket, b: Ticket): number => {
     switch (sort.key) {
@@ -277,11 +277,14 @@ export function ticketTreeRows(
       case "priority":
         return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
       case "progress":
-        return progressOf(a) - progressOf(b);
+        return (progressOf(a) ?? 0) - (progressOf(b) ?? 0);
     }
   };
   const sign = sort.descending ? -1 : 1;
-  const compare = (a: Ticket, b: Ticket) => sign * primary(a, b) || a.number - b.number;
+  // Tickets without sub-tickets have no progress, so they go last either way.
+  const missing = (ticket: Ticket) => sort.key === "progress" && progressOf(ticket) === null;
+  const compare = (a: Ticket, b: Ticket) =>
+    Number(missing(a)) - Number(missing(b)) || sign * primary(a, b) || a.number - b.number;
   const rows: TicketTreeRow[] = [];
   const visit = (parentId: string | null, depth: number) => {
     for (const ticket of (children.get(parentId) ?? []).toSorted(compare)) {
