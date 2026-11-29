@@ -1233,7 +1233,7 @@ describe("ThreadSettlementServiceV2 worker", () => {
       }).pipe(Effect.provide(projectionStoreSql)),
   );
 
-  it.effect("settles a finished subagent whose pinned parent never settles", () =>
+  it.effect("keeps a finished subagent open while its pinned parent stays open", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(NOW));
       const store = yield* ProjectionStore.ProjectionStoreV2;
@@ -1288,9 +1288,7 @@ describe("ThreadSettlementServiceV2 worker", () => {
         const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
         yield* startHarness(service, fixture.activation, fixture.snapshotReads);
         yield* service.drain;
-        expect(yield* Ref.get(fixture.commands)).toEqual([
-          expect.objectContaining({ type: "thread.auto-settle", threadId: child.id }),
-        ]);
+        expect(yield* Ref.get(fixture.commands)).toEqual([]);
       }).pipe(Effect.provide(fixture.layer));
     }).pipe(Effect.provide(projectionStoreSql)),
   );
@@ -1375,7 +1373,7 @@ describe("ThreadSettlementServiceV2 worker", () => {
   );
 
   it.effect(
-    "settles a finished task delegated from a linked environment, which has no parent here",
+    "keeps a finished task delegated from a linked environment open while automatic settlement is off",
     () =>
       Effect.gen(function* () {
         yield* TestClock.setTime(Date.parse(NOW));
@@ -1412,13 +1410,7 @@ describe("ThreadSettlementServiceV2 worker", () => {
           const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
           yield* startHarness(service, fixture.activation, fixture.snapshotReads);
           yield* service.drain;
-          expect(yield* Ref.get(fixture.commands)).toEqual([
-            expect.objectContaining({
-              type: "thread.auto-settle",
-              threadId: delegated.id,
-              snapshotAt: delegated.updatedAt,
-            }),
-          ]);
+          expect(yield* Ref.get(fixture.commands)).toEqual([]);
           expect(yield* Ref.get(fixture.branchCalls)).toEqual([]);
         }).pipe(Effect.provide(fixture.layer));
       }).pipe(Effect.provide(projectionStoreSql)),
