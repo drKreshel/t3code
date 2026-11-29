@@ -44,6 +44,59 @@ it.layer(TestLayer)("BoardsService", (it) => {
     }),
   );
 
+  it.effect("stores normalized tags and records what changed", () =>
+    Effect.gen(function* () {
+      const boardId = yield* createdId({ type: "board.create", name: "Tags", key: "TAG" });
+      const ticketId = yield* createdId({
+        type: "ticket.create",
+        boardId,
+        title: "Checkout breaks",
+        tags: ["Bug", " payment   feature ", "bug"],
+      });
+      const tagsOf = (state: BoardsSnapshot) =>
+        state.tickets.find((ticket) => ticket.id === ticketId)!.tags;
+      assert.deepEqual(tagsOf(yield* snapshot), ["bug", "payment feature"]);
+
+      yield* dispatch({ type: "ticket.update", ticketId, tags: ["payment feature", "UI"] });
+      assert.deepEqual(tagsOf(yield* snapshot), ["payment feature", "ui"]);
+      const boards = yield* BoardsService;
+      const detail = yield* Stream.runHead(boards.ticketDetailStream(ticketId));
+      const event = Option.getOrThrow(detail).events.find((entry) => entry.kind === "tags.changed");
+      assert.deepEqual(event?.payload, { added: ["ui"], removed: ["bug"] });
+    }),
+  );
+
+  it.effect("saves, renames, pins, and deletes board views with unique names", () =>
+    Effect.gen(function* () {
+      const boardId = yield* createdId({ type: "board.create", name: "Views", key: "VIEW" });
+      const query = {
+        tags: ["Bug"],
+        columnIds: [],
+        priorities: ["urgent" as const],
+        sort: { key: "priority" as const, descending: false },
+      };
+      const viewId = yield* createdId({ type: "view.create", boardId, name: "Bugs", query });
+      const viewOf = (state: BoardsSnapshot) =>
+        state.boards.find((board) => board.id === boardId)!.views.find((v) => v.id === viewId);
+      assert.deepEqual(viewOf(yield* snapshot)?.query, { ...query, tags: ["bug"] });
+
+      const taken = yield* Effect.flip(
+        dispatch({ type: "view.create", boardId, name: "bugs", query }),
+      );
+      assert.equal(taken.code, "key-taken");
+
+      yield* dispatch({ type: "view.update", viewId, name: "Open bugs", pinned: true });
+      const updated = viewOf(yield* snapshot)!;
+      assert.equal(updated.name, "Open bugs");
+      assert.isNotNull(updated.pinnedAt);
+      yield* dispatch({ type: "view.update", viewId, pinned: false });
+      assert.isNull(viewOf(yield* snapshot)!.pinnedAt);
+
+      yield* dispatch({ type: "view.delete", viewId });
+      assert.isUndefined(viewOf(yield* snapshot));
+    }),
+  );
+
   it.effect("deletes only archived boards whose ticket workspaces were removed", () =>
     Effect.gen(function* () {
       const boardId = yield* createdId({ type: "board.create", name: "Temporary", key: "TEMP" });

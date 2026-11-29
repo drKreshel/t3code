@@ -7,8 +7,11 @@ import {
   type Board,
   type BoardColumn,
   type BoardsSnapshot,
+  type BoardViewQuery,
+  type SavedBoardView,
   type Ticket,
   type TicketCriterion,
+  type TicketPriority,
 } from "@t3tools/contracts";
 
 export type Lookup<A> =
@@ -87,16 +90,20 @@ export function filterTickets(
     readonly column?: BoardColumn | undefined;
     readonly parent?: Ticket | undefined;
     readonly query?: string | undefined;
+    /** Any of these normalized tags. */
+    readonly tags?: ReadonlyArray<string> | undefined;
     readonly includeArchived?: boolean | undefined;
   },
 ): Ticket[] {
   const query = filter.query?.trim().toLowerCase() ?? "";
+  const tags = filter.tags ?? [];
   return snapshot.tickets.filter(
     (ticket) =>
       (filter.includeArchived === true || ticket.archivedAt === null) &&
       (filter.board === undefined || ticket.boardId === filter.board.id) &&
       (filter.column === undefined || ticket.columnId === filter.column.id) &&
       (filter.parent === undefined || ticket.parentId === filter.parent.id) &&
+      (tags.length === 0 || ticket.tags.some((tag) => tags.includes(tag))) &&
       (query === "" ||
         ticket.title.toLowerCase().includes(query) ||
         ticket.description.toLowerCase().includes(query)),
@@ -137,6 +144,8 @@ export interface ColumnPlan {
   readonly removes: ReadonlyArray<{ readonly column: BoardColumn; readonly moveTicketsTo: string }>;
   /** Final column names, first to last; null keeps the current order. */
   readonly order: ReadonlyArray<string> | null;
+  /** Every column's name after this call, in no particular order. */
+  readonly finalNames: ReadonlyArray<string>;
 }
 
 /** Checks every column edit before anything is written, so a bad reference changes nothing. */
@@ -241,5 +250,92 @@ export function planColumnEdits(
     order = named as string[];
   }
 
-  return found({ updates, adds, removes, order });
+  return found({ updates, adds, removes, order, finalNames });
+}
+
+export interface ViewEdits {
+  readonly saveViews?:
+    | ReadonlyArray<{
+        readonly view: string;
+        readonly rename?: string | undefined;
+        readonly tags?: ReadonlyArray<string> | undefined;
+        readonly columns?: ReadonlyArray<string> | undefined;
+        readonly priorities?: ReadonlyArray<TicketPriority> | undefined;
+        readonly sort?: BoardViewQuery["sort"] | undefined;
+        readonly pinned?: boolean | undefined;
+      }>
+    | undefined;
+  readonly removeViews?: ReadonlyArray<string> | undefined;
+}
+
+export interface ViewPlan {
+  readonly saves: ReadonlyArray<{
+    /** Null creates the view. */
+    readonly existing: SavedBoardView | null;
+    readonly name: string;
+    readonly tags?: ReadonlyArray<string>;
+    /** Final column names; the caller turns them into ids after its column edits. */
+    readonly columns?: ReadonlyArray<string>;
+    readonly priorities?: ReadonlyArray<TicketPriority>;
+    readonly sort?: BoardViewQuery["sort"];
+    readonly pinned?: boolean;
+  }>;
+  readonly removes: ReadonlyArray<SavedBoardView>;
+}
+
+/** Checks every view edit before anything is written, like `planColumnEdits`. */
+export function planViewEdits(
+  board: Board,
+  finalColumnNames: ReadonlyArray<string>,
+  edits: ViewEdits,
+): Lookup<ViewPlan> {
+  const byName = (name: string) =>
+    board.views.find((view) => view.name.toLowerCase() === name.trim().toLowerCase());
+  const listedViews = board.views.map((view) => view.name).join(", ") || "none";
+  const removes: SavedBoardView[] = [];
+  for (const name of edits.removeViews ?? []) {
+    const view = byName(name);
+    if (!view) return missing(`There is no view "${name.trim()}". Views: ${listedViews}.`);
+    removes.push(view);
+  }
+  const finalColumn = (ref: string) =>
+    finalColumnNames.find((name) => name.toLowerCase() === ref.trim().toLowerCase());
+  const saves: Array<ViewPlan["saves"][number]> = [];
+  for (const edit of edits.saveViews ?? []) {
+    const existing = byName(edit.view) ?? null;
+    const columns: string[] = [];
+    for (const ref of edit.columns ?? []) {
+      const name = finalColumn(ref);
+      if (!name) {
+        return missing(
+          `View "${edit.view.trim()}" names column "${ref.trim()}". Columns after this change: ${finalColumnNames.join(", ")}.`,
+        );
+      }
+      columns.push(name);
+    }
+    saves.push({
+      existing,
+      name: (edit.rename ?? existing?.name ?? edit.view).trim(),
+      ...(edit.tags !== undefined ? { tags: edit.tags } : {}),
+      ...(edit.columns !== undefined ? { columns } : {}),
+      ...(edit.priorities !== undefined ? { priorities: edit.priorities } : {}),
+      ...(edit.sort !== undefined ? { sort: edit.sort } : {}),
+      ...(edit.pinned !== undefined ? { pinned: edit.pinned } : {}),
+    });
+  }
+  const finalViewNames = [
+    ...board.views
+      .filter((view) => !removes.includes(view))
+      .map((view) => saves.find((save) => save.existing === view)?.name ?? view.name),
+    ...saves.filter((save) => save.existing === null).map((save) => save.name),
+  ];
+  const seen = new Set<string>();
+  for (const name of finalViewNames) {
+    if (seen.has(name.toLowerCase())) return missing(`Two views would be named "${name}".`);
+    seen.add(name.toLowerCase());
+  }
+  if (saves.some((save) => save.existing !== null && removes.includes(save.existing))) {
+    return missing("A view cannot be saved and removed in the same call.");
+  }
+  return found({ saves, removes });
 }

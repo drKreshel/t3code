@@ -6,6 +6,7 @@ import {
   type BoardsCommand,
   type BoardsSnapshot,
   type OrchestrationV2ThreadShell,
+  normalizeTicketTag,
   ProjectId,
   ThreadId,
   type Ticket,
@@ -31,6 +32,7 @@ import {
   findTicket,
   type Lookup,
   planColumnEdits,
+  planViewEdits,
   ticketKeyOf,
 } from "./boardsToolLogic.ts";
 import {
@@ -75,6 +77,9 @@ function subTicketsOf(snapshot: BoardsSnapshot, ticket: Ticket): Ticket[] {
     (candidate) => candidate.parentId === ticket.id && candidate.archivedAt === null,
   );
 }
+
+const normalizedTags = (tags: ReadonlyArray<string>) =>
+  tags.flatMap((tag) => normalizeTicketTag(tag) ?? []);
 
 function labelOf(snapshot: BoardsSnapshot, ticket: Ticket): string {
   const board = snapshot.boards.find((candidate) => candidate.id === ticket.boardId);
@@ -209,6 +214,11 @@ const make = Effect.gen(function* () {
     const live = snapshot.tickets.filter(
       (ticket) => ticket.boardId === board.id && ticket.archivedAt === null,
     );
+    const tagCounts = new Map<string, number>();
+    for (const ticket of live) {
+      for (const tag of ticket.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+    }
+    const columnName = (id: string) => board.columns.find((column) => column.id === id)?.name;
     return {
       key: board.key,
       name: board.name,
@@ -231,6 +241,19 @@ const make = Effect.gen(function* () {
                 : null,
           };
         }),
+      tags: [...tagCounts]
+        .toSorted(([a], [b]) => a.localeCompare(b))
+        .map(([tag, tickets]) => ({ tag, tickets })),
+      views: board.views
+        .toSorted((a, b) => a.position - b.position)
+        .map((view) => ({
+          name: view.name,
+          pinned: view.pinnedAt !== null,
+          tags: view.query.tags,
+          columns: view.query.columnIds.flatMap((id) => columnName(id) ?? []),
+          priorities: view.query.priorities,
+          sort: view.query.sort,
+        })),
     } satisfies BoardSummary;
   });
 
@@ -244,6 +267,7 @@ const make = Effect.gen(function* () {
       archived: ticket.archivedAt !== null,
       column: column?.name ?? "",
       priority: ticket.priority,
+      tags: ticket.tags,
       criteriaChecked: ticket.criteria.filter((criterion) => criterion.checked).length,
       criteriaTotal: ticket.criteria.length,
       requires: requiredTickets(snapshot, ticket).map(
@@ -293,6 +317,7 @@ const make = Effect.gen(function* () {
             column,
             parent,
             query: input.query,
+            tags: normalizedTags(input.tags ?? []),
             includeArchived: input.includeArchived,
           }).map((ticket) => summarizeTicket(snapshot, ticket)),
         };
@@ -331,6 +356,7 @@ const make = Effect.gen(function* () {
           archived: ticket.archivedAt !== null,
           column: column?.name ?? "",
           priority: ticket.priority,
+          tags: ticket.tags,
           project: yield* projectTitle(ticket.projectKey ?? board.defaultProjectKey),
           history: Option.isSome(detail)
             ? detail.value.events.map(({ kind, payload, actor, createdAt }) => ({
@@ -467,7 +493,9 @@ const make = Effect.gen(function* () {
         const tickets = snapshot.tickets.filter((ticket) => ticket.boardId === board.id);
         const plan = planColumnEdits(board, tickets, input);
         if (!plan.ok) return yield* invalid(plan.message);
-        const { updates, adds, removes, order } = plan.value;
+        const { updates, adds, removes, order, finalNames } = plan.value;
+        const viewPlan = planViewEdits(board, finalNames, input);
+        if (!viewPlan.ok) return yield* invalid(viewPlan.message);
 
         // The board update runs first: a taken key is refused before any column changes.
         const defaultProjectKey =
@@ -551,6 +579,47 @@ const make = Effect.gen(function* () {
             });
           }
         }
+        for (const view of viewPlan.value.removes) {
+          yield* dispatch({ type: "view.delete", viewId: view.id });
+        }
+        for (const save of viewPlan.value.saves) {
+          const columnIds =
+            save.columns === undefined ? undefined : yield* Effect.forEach(save.columns, idOf);
+          const base = save.existing?.query ?? {
+            tags: [],
+            columnIds: [],
+            priorities: [],
+            sort: null,
+          };
+          const changesQuery =
+            save.tags !== undefined ||
+            columnIds !== undefined ||
+            save.priorities !== undefined ||
+            save.sort !== undefined;
+          const query = {
+            tags: save.tags === undefined ? base.tags : normalizedTags(save.tags),
+            columnIds: columnIds ?? base.columnIds,
+            priorities: save.priorities ?? base.priorities,
+            sort: save.sort === undefined ? base.sort : save.sort,
+          };
+          if (save.existing === null) {
+            yield* dispatch({
+              type: "view.create",
+              boardId: board.id,
+              name: save.name,
+              query,
+              ...(save.pinned !== undefined ? { pinned: save.pinned } : {}),
+            });
+          } else {
+            yield* dispatch({
+              type: "view.update",
+              viewId: save.existing.id,
+              ...(save.name !== save.existing.name ? { name: save.name } : {}),
+              ...(changesQuery ? { query } : {}),
+              ...(save.pinned !== undefined ? { pinned: save.pinned } : {}),
+            });
+          }
+        }
 
         const after = yield* boards.snapshot;
         const updated = after.boards.find((candidate) => candidate.id === board.id);
@@ -583,6 +652,7 @@ const make = Effect.gen(function* () {
           ...(input.criteria ? { criteria: input.criteria } : {}),
           ...(requires.length > 0 ? { requires } : {}),
           ...(parent ? { parentId: parent.id } : {}),
+          ...(input.tags ? { tags: input.tags } : {}),
         });
         const ticketId = result.id;
         if (ticketId === null) {
@@ -599,11 +669,20 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const snapshot = yield* boards.snapshot;
         const ticket = yield* resolveTicket(snapshot, input.ticket);
+        const removeTags = normalizedTags(input.removeTags ?? []);
+        const tags =
+          input.addTags === undefined && input.removeTags === undefined
+            ? undefined
+            : [
+                ...ticket.tags.filter((tag) => !removeTags.includes(tag)),
+                ...normalizedTags(input.addTags ?? []),
+              ];
         if (
           input.number !== undefined ||
           input.title !== undefined ||
           input.description !== undefined ||
-          input.priority !== undefined
+          input.priority !== undefined ||
+          tags !== undefined
         ) {
           yield* dispatch({
             type: "ticket.update",
@@ -612,6 +691,7 @@ const make = Effect.gen(function* () {
             ...(input.title !== undefined ? { title: input.title } : {}),
             ...(input.description !== undefined ? { description: input.description } : {}),
             ...(input.priority !== undefined ? { priority: input.priority } : {}),
+            ...(tags !== undefined ? { tags } : {}),
           });
         }
         // Resolve every criterion before writing, so a bad reference changes nothing.

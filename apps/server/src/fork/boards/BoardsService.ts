@@ -14,7 +14,9 @@ import {
   type BoardsCommandErrorCode,
   type BoardsCommandResult,
   type BoardsSnapshot,
+  BoardViewQuery,
   type ColumnSpec,
+  normalizeTicketTag,
   type Ticket,
   type TicketDetail,
   type TicketFlag,
@@ -77,6 +79,16 @@ const FlagJson = Schema.fromJsonString(TicketFlagSchema);
 const decodeFlag = Schema.decodeUnknownSync(FlagJson);
 const encodeFlag = Schema.encodeSync(FlagJson);
 
+const ViewQueryJson = Schema.fromJsonString(BoardViewQuery);
+const decodeViewQuery = Schema.decodeUnknownSync(ViewQueryJson);
+const encodeViewQuery = Schema.encodeSync(ViewQueryJson);
+
+/** Normalized, deduped, and sorted, so equal tag sets compare equal. */
+const normalizeTags = (tags: ReadonlyArray<string>): string[] =>
+  [...new Set(tags.flatMap((tag) => normalizeTicketTag(tag) ?? []))].toSorted((a, b) =>
+    a.localeCompare(b),
+  );
+
 const fail = (code: BoardsCommandErrorCode, message: string) =>
   Effect.fail(new BoardsCommandError({ code, message }));
 
@@ -115,6 +127,16 @@ interface ColumnRow {
   readonly position: number;
   readonly move_after_days: number | null;
   readonly move_to_column_id: string | null;
+}
+interface ViewRow {
+  readonly id: string;
+  readonly board_id: string;
+  readonly name: string;
+  readonly query_json: string;
+  readonly pinned_at: string | null;
+  readonly position: number;
+  readonly created_at: string;
+  readonly updated_at: string;
 }
 interface TicketRow {
   readonly id: string;
@@ -161,6 +183,12 @@ const make = Effect.gen(function* () {
       readonly ticket_id: string;
       readonly thread_key: string;
     }>`SELECT ticket_id, thread_key FROM fork_ticket_threads ORDER BY linked_at`;
+    const tags = yield* sql<{
+      readonly ticket_id: string;
+      readonly tag: string;
+    }>`SELECT ticket_id, tag FROM fork_ticket_tags ORDER BY tag`;
+    const views = yield* sql<ViewRow>`
+      SELECT * FROM fork_board_views ORDER BY position, created_at`;
 
     const group = <Row, Key extends keyof Row>(rows: ReadonlyArray<Row>, key: Key) => {
       const map = new Map<Row[Key], Row[]>();
@@ -175,6 +203,8 @@ const make = Effect.gen(function* () {
     const criteriaByTicket = group(criteria, "ticket_id");
     const requiresByTicket = group(requires, "ticket_id");
     const threadsByTicket = group(threads, "ticket_id");
+    const tagsByTicket = group(tags, "ticket_id");
+    const viewsByBoard = group(views, "board_id");
 
     return {
       boards: boards.map((row): Board => ({
@@ -195,6 +225,15 @@ const make = Effect.gen(function* () {
             column.move_after_days !== null && column.move_to_column_id !== null
               ? { afterDays: column.move_after_days, toColumnId: column.move_to_column_id }
               : null,
+        })),
+        views: (viewsByBoard.get(row.id) ?? []).map((view) => ({
+          id: view.id,
+          name: view.name,
+          query: decodeViewQuery(view.query_json),
+          pinnedAt: view.pinned_at,
+          position: view.position,
+          createdAt: view.created_at,
+          updatedAt: view.updated_at,
         })),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
@@ -219,6 +258,7 @@ const make = Effect.gen(function* () {
           checked: criterion.checked === 1,
           position: criterion.position,
         })),
+        tags: (tagsByTicket.get(row.id) ?? []).map((entry) => entry.tag),
         threadKeys: (threadsByTicket.get(row.id) ?? []).map((entry) => entry.thread_key),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
@@ -298,18 +338,24 @@ const make = Effect.gen(function* () {
     sql`UPDATE fork_tickets SET flag_json = ${flag === null ? null : encodeFlag(flag)}
       WHERE id = ${ticketId}`;
 
-  const nextPosition = (table: "tickets" | "columns" | "criteria" | "boards", scope: string) => {
+  const nextPosition = (
+    table: "tickets" | "columns" | "criteria" | "boards" | "views",
+    scope: string,
+  ) => {
     const query =
-      table === "tickets"
+      table === "views"
         ? sql<{ readonly next: number }>`
-            SELECT COALESCE(MAX(position), 0) + 1 AS next FROM fork_tickets WHERE column_id = ${scope}`
-        : table === "columns"
+            SELECT COALESCE(MAX(position), 0) + 1 AS next FROM fork_board_views WHERE board_id = ${scope}`
+        : table === "tickets"
           ? sql<{ readonly next: number }>`
-            SELECT COALESCE(MAX(position), 0) + 1 AS next FROM fork_board_columns WHERE board_id = ${scope}`
-          : table === "criteria"
+            SELECT COALESCE(MAX(position), 0) + 1 AS next FROM fork_tickets WHERE column_id = ${scope}`
+          : table === "columns"
             ? sql<{ readonly next: number }>`
+            SELECT COALESCE(MAX(position), 0) + 1 AS next FROM fork_board_columns WHERE board_id = ${scope}`
+            : table === "criteria"
+              ? sql<{ readonly next: number }>`
             SELECT COALESCE(MAX(position), 0) + 1 AS next FROM fork_ticket_criteria WHERE ticket_id = ${scope}`
-            : sql<{ readonly next: number }>`
+              : sql<{ readonly next: number }>`
             SELECT COALESCE(MAX(position), 0) + 1 AS next FROM fork_boards`;
     return query.pipe(Effect.map((rows) => rows[0]?.next ?? 1));
   };
@@ -330,6 +376,38 @@ const make = Effect.gen(function* () {
 
   const touchTicket = (ticketId: string, at: string) =>
     sql`UPDATE fork_tickets SET updated_at = ${at} WHERE id = ${ticketId}`;
+
+  const findView = (viewId: string) =>
+    sql<ViewRow>`SELECT * FROM fork_board_views WHERE id = ${viewId}`.pipe(
+      Effect.flatMap((rows) =>
+        rows[0] ? Effect.succeed(rows[0]) : fail("not-found", "That view no longer exists."),
+      ),
+    );
+  const viewNameTaken = (boardId: string, name: string, exceptId: string | null) =>
+    sql<{ readonly id: string }>`
+      SELECT id FROM fork_board_views
+      WHERE board_id = ${boardId} AND lower(name) = lower(${name}) AND id IS NOT ${exceptId}
+    `.pipe(Effect.map((rows) => rows.length > 0));
+
+  /** Replaces a ticket's tags; the added and removed ones, normalized. */
+  const writeTags = Effect.fn("BoardsService.writeTags")(function* (
+    ticketId: string,
+    next: ReadonlyArray<string>,
+  ) {
+    const current = (yield* sql<{ readonly tag: string }>`
+        SELECT tag FROM fork_ticket_tags WHERE ticket_id = ${ticketId}
+      `).map((row) => row.tag);
+    const wanted = normalizeTags(next);
+    const added = wanted.filter((tag) => !current.includes(tag));
+    const removed = current.filter((tag) => !wanted.includes(tag)).toSorted();
+    for (const tag of removed) {
+      yield* sql`DELETE FROM fork_ticket_tags WHERE ticket_id = ${ticketId} AND tag = ${tag}`;
+    }
+    for (const tag of added) {
+      yield* sql`INSERT INTO fork_ticket_tags (ticket_id, tag) VALUES (${ticketId}, ${tag})`;
+    }
+    return { added, removed };
+  });
 
   /** Would `ticketId` requiring `requiresId` close a loop? */
   const createsCycle = Effect.fn("BoardsService.createsCycle")(function* (
@@ -510,6 +588,55 @@ const make = Effect.gen(function* () {
         yield* sql`UPDATE fork_boards SET position = ${command.position} WHERE id = ${board.id}`;
         return { id: null, touched: [] };
       }
+      case "view.create": {
+        const board = yield* findBoard(command.boardId);
+        if (yield* viewNameTaken(board.id, command.name, null)) {
+          return yield* fail("key-taken", `There is already a view named ${command.name}.`);
+        }
+        const id = yield* newId;
+        const position = yield* nextPosition("views", board.id);
+        yield* sql`
+            INSERT INTO fork_board_views (id, board_id, name, query_json, pinned_at, position,
+              created_at, updated_at)
+            VALUES (${id}, ${board.id}, ${command.name},
+              ${encodeViewQuery({ ...command.query, tags: normalizeTags(command.query.tags) })},
+              ${command.pinned ? at : null}, ${position}, ${at}, ${at})
+          `;
+        return { id, touched: [] };
+      }
+      case "view.update": {
+        const view = yield* findView(command.viewId);
+        if (
+          command.name !== undefined &&
+          (yield* viewNameTaken(view.board_id, command.name, view.id))
+        ) {
+          return yield* fail("key-taken", `There is already a view named ${command.name}.`);
+        }
+        yield* sql`
+            UPDATE fork_board_views SET
+              name = ${command.name ?? view.name},
+              query_json = ${
+                command.query === undefined
+                  ? view.query_json
+                  : encodeViewQuery({ ...command.query, tags: normalizeTags(command.query.tags) })
+              },
+              pinned_at = ${
+                command.pinned === undefined
+                  ? view.pinned_at
+                  : command.pinned
+                    ? (view.pinned_at ?? at)
+                    : null
+              },
+              updated_at = ${at}
+            WHERE id = ${view.id}
+          `;
+        return { id: null, touched: [] };
+      }
+      case "view.delete": {
+        const view = yield* findView(command.viewId);
+        yield* sql`DELETE FROM fork_board_views WHERE id = ${view.id}`;
+        return { id: null, touched: [] };
+      }
       case "column.create": {
         const board = yield* findBoard(command.boardId);
         const id = yield* newId;
@@ -622,6 +749,7 @@ const make = Effect.gen(function* () {
               VALUES (${id}, ${requiredId})
             `;
         }
+        if (command.tags !== undefined) yield* writeTags(id, command.tags);
         yield* recordEvent(id, "created", { column: column.name }, actor, at);
         if (parent !== null) {
           yield* recordEvent(id, "parent.set", { ticket: yield* ticketLabel(parent) }, actor, at);
@@ -673,6 +801,12 @@ const make = Effect.gen(function* () {
             ? "project"
             : null,
         ].filter((field) => field !== null);
+        if (command.tags !== undefined) {
+          const { added, removed } = yield* writeTags(ticket.id, command.tags);
+          if (added.length > 0 || removed.length > 0) {
+            yield* recordEvent(ticket.id, "tags.changed", { added, removed }, actor, at);
+          }
+        }
         if (changed.length > 0) {
           yield* recordEvent(
             ticket.id,

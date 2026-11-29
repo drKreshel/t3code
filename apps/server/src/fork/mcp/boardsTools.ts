@@ -8,9 +8,11 @@ import {
   OrganizingIconOverride,
   BoardKey,
   BoardsCommandError,
+  BoardViewSortKey,
   OrchestratorMcpFailure,
   PositiveInt,
   TicketPriority,
+  TicketTag,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -69,6 +71,27 @@ const FlagSummary = Schema.NullOr(
     "Set when the ticket waits on the user: warning (help was asked for or work paused) or error (a run failed). Resume explicitly when ready.",
 });
 
+const TagList = Schema.Array(TicketTag).annotate({
+  description:
+    "Free-form tags like 'bug' or 'payment-feature'. Stored lowercase; reuse a board's existing tags (list_boards) where they fit.",
+});
+
+const ViewSort = Schema.NullOr(
+  Schema.Struct({ key: BoardViewSortKey, descending: Schema.Boolean }),
+).annotate({ description: "null keeps the board's column order." });
+
+const ViewSummary = Schema.Struct({
+  name: Schema.String,
+  pinned: Schema.Boolean,
+  tags: Schema.Array(Schema.String),
+  columns: Schema.Array(Schema.String),
+  priorities: Schema.Array(TicketPriority),
+  sort: ViewSort,
+}).annotate({
+  description:
+    "A saved view: tickets with any of its tags, in any of its columns, with any of its priorities (an empty list does not filter). Pinned views show in the user's sidebar.",
+});
+
 export const BoardSummary = Schema.Struct({
   key: Schema.String,
   name: Schema.String,
@@ -78,6 +101,10 @@ export const BoardSummary = Schema.Struct({
   pinned: Schema.Boolean,
   archived: Schema.Boolean,
   columns: Schema.Array(ColumnSummary),
+  tags: Schema.Array(Schema.Struct({ tag: Schema.String, tickets: Schema.Int })).annotate({
+    description: "Tags in use on the board's open tickets, with how many tickets carry each.",
+  }),
+  views: Schema.Array(ViewSummary),
 });
 export type BoardSummary = typeof BoardSummary.Type;
 
@@ -87,6 +114,7 @@ export const TicketSummary = Schema.Struct({
   archived: Schema.Boolean,
   column: Schema.String,
   priority: TicketPriority,
+  tags: Schema.Array(Schema.String),
   criteriaChecked: Schema.Int,
   criteriaTotal: Schema.Int,
   requires: Schema.Array(Schema.String).annotate({
@@ -107,6 +135,7 @@ export const TicketDetailResult = Schema.Struct({
   archived: Schema.Boolean,
   column: Schema.String,
   priority: TicketPriority,
+  tags: Schema.Array(Schema.String),
   project: Schema.NullOr(Schema.String),
   history: Schema.Array(
     Schema.Struct({
@@ -202,7 +231,7 @@ const ListBoardsTool = Tool.make("list_boards", {
 
 const ListTicketsTool = Tool.make("list_tickets", {
   description:
-    "List tickets, optionally filtered by board key, column, parent, and text in the title or description.",
+    "List tickets, optionally filtered by board key, column, parent, tags, and text in the title or description.",
   parameters: Schema.Struct({
     board: Schema.optional(TrimmedNonEmptyString.annotate({ description: "Board key like WEB." })),
     column: Schema.optional(ColumnRef),
@@ -210,6 +239,9 @@ const ListTicketsTool = Tool.make("list_tickets", {
       TicketRef.annotate({ description: "Only this ticket's direct sub-tickets, one level down." }),
     ),
     query: Schema.optional(TrimmedNonEmptyString),
+    tags: Schema.optional(
+      Schema.Array(TicketTag).annotate({ description: "Only tickets with any of these tags." }),
+    ),
     includeArchived: Schema.optional(Schema.Boolean),
   }),
   success: Schema.Struct({ tickets: Schema.Array(TicketSummary) }),
@@ -297,7 +329,7 @@ const DeleteBoardTool = Tool.make("delete_board", {
 
 const UpdateBoardTool = Tool.make("update_board", {
   description:
-    "Change a board: its name, icon, key, default project, new chat message, sidebar pin, or archived state, and add, rename, recolor, remove, or reorder its columns. Every reference is checked before anything changes. Columns record progress only; editing them never starts an agent.",
+    "Change a board: its name, icon, key, default project, new chat message, sidebar pin, or archived state; add, rename, recolor, remove, or reorder its columns; and save, rename, pin, or remove its saved views. Every reference is checked before anything changes. Columns record progress only; editing them never starts an agent.",
   parameters: Schema.Struct({
     board: TrimmedNonEmptyString.annotate({ description: "Board key like WEB." }),
     name: Schema.optional(TrimmedNonEmptyString),
@@ -369,6 +401,33 @@ const UpdateBoardTool = Tool.make("update_board", {
           "Every column, first to last, named as after this call's renames, additions, and removals.",
       }),
     ),
+    saveViews: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          view: TrimmedNonEmptyString.annotate({
+            description: "The view's name (case-insensitive). A new name creates the view.",
+          }),
+          rename: Schema.optional(TrimmedNonEmptyString),
+          tags: Schema.optional(TagList),
+          columns: Schema.optional(
+            Schema.Array(ColumnRef).annotate({ description: "Column names, after this call." }),
+          ),
+          priorities: Schema.optional(Schema.Array(TicketPriority)),
+          sort: Schema.optional(ViewSort),
+          pinned: Schema.optional(
+            Schema.Boolean.annotate({
+              description: "true: show the view as a quick link in the user's sidebar.",
+            }),
+          ),
+        }),
+      ).annotate({
+        description:
+          "Create or change saved views. Fields left out keep their value; a new view starts unfiltered.",
+      }),
+    ),
+    removeViews: Schema.optional(
+      Schema.Array(TrimmedNonEmptyString).annotate({ description: "Names of views to delete." }),
+    ),
   }),
   success: BoardSummary,
   failure,
@@ -390,6 +449,7 @@ const CreateTicketTool = Tool.make("create_ticket", {
     column: Schema.optional(ColumnRef),
     priority: Schema.optional(TicketPriority),
     criteria: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+    tags: Schema.optional(TagList),
     requires: Schema.optional(
       Schema.Array(TicketRef).annotate({
         description: "Keys of tickets that must be done before this one can start.",
@@ -422,7 +482,7 @@ const CreateTicketTool = Tool.make("create_ticket", {
 
 const UpdateTicketTool = Tool.make("update_ticket", {
   description:
-    "Change a ticket's number, title, description, priority, parent, or archived state; add or remove required tickets; and add, check, uncheck, or remove acceptance criteria. Criteria are named by number (from get_ticket), or exact text.",
+    "Change a ticket's number, title, description, priority, parent, or archived state; add or remove tags and required tickets; and add, check, uncheck, or remove acceptance criteria. Criteria are named by number (from get_ticket), or exact text.",
   parameters: Schema.Struct({
     ticket: OptionalTicketRef,
     number: Schema.optional(
@@ -441,6 +501,8 @@ const UpdateTicketTool = Tool.make("update_ticket", {
     checkCriteria: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
     uncheckCriteria: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
     removeCriteria: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+    addTags: Schema.optional(TagList),
+    removeTags: Schema.optional(Schema.Array(TicketTag)),
     addRequires: Schema.optional(Schema.Array(TicketRef)),
     removeRequires: Schema.optional(Schema.Array(TicketRef)),
     parent: Schema.optional(

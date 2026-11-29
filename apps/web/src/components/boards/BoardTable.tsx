@@ -1,4 +1,4 @@
-import type { Board } from "@t3tools/contracts";
+import type { Board, BoardViewQuery } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, ExternalLinkIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -7,6 +7,7 @@ import { cn } from "../../lib/utils";
 import { useBoardsDispatch } from "../../state/boards";
 import { SortableHead } from "../scheduledTasks/scheduledTasksShared";
 import { toggleSort, type Sort } from "../scheduledTasks/scheduledTasks.logic";
+import { TicketTagChip } from "./TicketTagChip";
 import { resolveThreadStatusPill } from "../Sidebar.logic";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -36,25 +37,33 @@ import type { TicketView } from "./useBoardsModel";
 export function BoardTable({
   board,
   viewById,
+  query,
+  matching,
+  onSortChange,
   selectedNumber,
   adding,
   onAddingChange,
 }: {
   readonly board: Board;
   readonly viewById: ReadonlyMap<string, TicketView>;
+  readonly query: BoardViewQuery;
+  /** Ids of tickets that pass the filters; null when nothing filters. */
+  readonly matching: ReadonlySet<string> | null;
+  readonly onSortChange: (sort: Sort<TicketSortKey>) => void;
   readonly selectedNumber: number | undefined;
   readonly adding: boolean;
   readonly onAddingChange: (adding: boolean) => void;
 }) {
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
-  const [sort, setSort] = useState<Sort<TicketSortKey>>(DEFAULT_TICKET_SORT);
+  const sort = query.sort ?? DEFAULT_TICKET_SORT;
   const views = [...viewById.values()];
   const rows = ticketTreeRows(
     board,
     views.map((view) => view.ticket),
     collapsed,
     sort,
+    matching,
   );
   const selected =
     selectedNumber === undefined
@@ -77,7 +86,7 @@ export function BoardTable({
       return next;
     });
   const onSort = (key: TicketSortKey) =>
-    setSort((current) => toggleSort(current, key, TICKET_SORT_DESCENDING_FIRST));
+    onSortChange(toggleSort(sort, key, TICKET_SORT_DESCENDING_FIRST));
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -86,7 +95,9 @@ export function BoardTable({
           {adding ? <NewTicketRow board={board} onDone={() => onAddingChange(false)} /> : null}
           {rows.length === 0 ? (
             <p className="py-4 text-sm text-muted-foreground">
-              No tickets yet. Create one with New ticket.
+              {matching !== null
+                ? "No tickets match these filters."
+                : "No tickets yet. Create one with New ticket."}
             </p>
           ) : (
             <Table aria-label={`${board.name} tickets`}>
@@ -238,7 +249,7 @@ function TicketRow({
           className="flex min-w-0 items-center gap-1.5"
           style={{ paddingLeft: `${row.depth * 1.25}rem` }}
         >
-          {row.children.length > 0 ? (
+          {row.expandable ? (
             <button
               type="button"
               aria-label={`${row.expanded ? "Collapse" : "Expand"} ${view.label}`}
@@ -257,8 +268,32 @@ function TicketRow({
             className="flex min-w-0 items-center gap-2 rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <span className="shrink-0 font-mono text-muted-foreground">{view.label}</span>
-            <span className="truncate text-sm text-foreground">{ticket.title}</span>
+            <span
+              className={cn(
+                "truncate text-sm",
+                row.context ? "text-muted-foreground" : "text-foreground",
+              )}
+            >
+              {ticket.title}
+            </span>
           </Link>
+          {ticket.tags.length > 0 ? (
+            <span className="flex shrink-0 items-center gap-1">
+              {ticket.tags.slice(0, 3).map((tag) => (
+                <TicketTagChip key={tag} tag={tag} />
+              ))}
+              {ticket.tags.length > 3 ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={<span className="shrink-0 text-xs text-muted-foreground" />}
+                  >
+                    +{ticket.tags.length - 3}
+                  </TooltipTrigger>
+                  <TooltipPopup side="top">{ticket.tags.slice(3).join(", ")}</TooltipPopup>
+                </Tooltip>
+              ) : null}
+            </span>
+          ) : null}
           {view.attention ? (
             <Tooltip>
               <TooltipTrigger

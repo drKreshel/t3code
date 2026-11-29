@@ -10,9 +10,16 @@ export const Route = createFileRoute("/boards/$boardKey/")({
         ? Number(raw.ticket)
         : Number.NaN;
     // Explicit undefined: the router keeps raw query keys a route leaves out.
+    const text = (value: unknown) =>
+      typeof value === "string" && value.trim() !== "" ? value : undefined;
     return {
       view: raw.view === "kanban" ? "kanban" : undefined,
       ticket: Number.isInteger(ticket) && ticket > 0 ? ticket : undefined,
+      tags: text(raw.tags),
+      status: text(raw.status),
+      priority: text(raw.priority),
+      sort: text(raw.sort),
+      saved: text(raw.saved),
     };
   },
   component: BoardRouteView,

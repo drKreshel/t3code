@@ -19,7 +19,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { Board, BoardColumn } from "@t3tools/contracts";
+import type { Board, BoardColumn, BoardViewQuery } from "@t3tools/contracts";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -45,25 +45,34 @@ import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import {
+  type BoardQuerySearch,
   positionBetween,
   resolveTicketStatusIndicator,
   subTicketProgress,
   ticketKey,
+  ticketMatchesQuery,
   ticketsByColumn,
+  viewQueryFilters,
+  viewQueryFromSearch,
+  viewQuerySearch,
 } from "./boards.logic";
+import { BoardFilterBar } from "./BoardFilterBar";
 import { BoardSettingsDialog } from "./BoardSettingsDialog";
 import { BoardTable } from "./BoardTable";
 import { BoardsPageFrame, BoardsStatusMessage } from "./BoardsPageFrame";
 import { columnDotClass, PRIORITY_LABEL } from "./boardsPresentation";
 import { OpenInNewWindowButton } from "./OpenInNewWindowButton";
+import { TicketTagChip } from "./TicketTagChip";
 import { useBoardsModel, type TicketView } from "./useBoardsModel";
 import { usePickProjectKey, useProjectLookup } from "./useTicketActions";
 
-export interface BoardSearch {
+export interface BoardSearch extends BoardQuerySearch {
   /** The table is the default; Kanban shows columns of cards. */
   readonly view?: "kanban" | undefined;
   /** The ticket number open in the table's side panel. */
   readonly ticket?: number | undefined;
+  /** The saved view the filters started from; edits show it as changed. */
+  readonly saved?: string | undefined;
 }
 
 /** One board, as a table of nested tickets or as Kanban columns. */
@@ -93,11 +102,12 @@ export function BoardPage({
   return <BoardView key={board.id} board={board} viewById={model.viewById} search={search} />;
 }
 
-/** The board's view and open ticket, so a new window opens where this one is. */
+/** The board's layout, filters, and open ticket, so a new window opens where this one is. */
 function boardWindowSearch(search: BoardSearch): string {
   const params = new URLSearchParams();
-  if (search.view) params.set("view", search.view);
-  if (search.ticket !== undefined) params.set("ticket", String(search.ticket));
+  for (const [key, value] of Object.entries(search)) {
+    if (value !== undefined) params.set(key, String(value));
+  }
   const query = params.toString();
   return query ? `?${query}` : "";
 }
@@ -127,7 +137,34 @@ function BoardView({
   const [showSubTickets, setShowSubTickets] = useState(false);
   const columns = board.columns.toSorted((a, b) => a.position - b.position);
   const tickets = [...viewById.values()].map((view) => view.ticket);
-  const byColumn = ticketsByColumn(board, tickets, showSubTickets);
+  const query = viewQueryFromSearch(search);
+  const filtering = viewQueryFilters(query);
+  const liveTickets = tickets.filter(
+    (ticket) => ticket.boardId === board.id && ticket.archivedAt === null,
+  );
+  const matching = filtering
+    ? new Set(
+        liveTickets
+          .filter((ticket) => ticketMatchesQuery(board, ticket, query))
+          .map((ticket) => ticket.id),
+      )
+    : null;
+  const byColumn = ticketsByColumn(
+    board,
+    matching === null ? tickets : tickets.filter((ticket) => matching.has(ticket.id)),
+    showSubTickets,
+  );
+  const applyQuery = (next: BoardViewQuery, savedViewId: string | undefined) =>
+    void navigate({
+      to: "/boards/$boardKey",
+      params: { boardKey: board.key },
+      search: (previous) => ({
+        view: previous.view,
+        ticket: previous.ticket,
+        ...viewQuerySearch(next),
+        saved: savedViewId,
+      }),
+    });
   const hasSubTickets = tickets.some(
     (ticket) => ticket.boardId === board.id && ticket.parentId !== null,
   );
@@ -363,10 +400,22 @@ function BoardView({
           This board is archived. Restore it from the board menu to change it.
         </p>
       ) : null}
+      <BoardFilterBar
+        board={board}
+        tickets={tickets}
+        query={query}
+        savedViewId={search.saved}
+        shown={matching?.size ?? liveTickets.length}
+        total={liveTickets.length}
+        onApply={applyQuery}
+      />
       {layout === "table" ? (
         <BoardTable
           board={board}
           viewById={viewById}
+          query={query}
+          matching={matching}
+          onSortChange={(sort) => applyQuery({ ...query, sort }, search.saved)}
           selectedNumber={search.ticket}
           adding={addingColumnId !== null}
           onAddingChange={(adding) => setAddingColumnId(adding ? defaultColumnId(board) : null)}
@@ -615,6 +664,13 @@ function TicketCard({
         ) : null}
       </div>
       <p className="line-clamp-3 text-foreground">{ticket.title}</p>
+      {ticket.tags.length > 0 ? (
+        <div className="flex flex-wrap gap-1">
+          {ticket.tags.map((tag) => (
+            <TicketTagChip key={tag} tag={tag} />
+          ))}
+        </div>
+      ) : null}
       {view.requirements.length > 0 || ticket.criteria.length > 0 || project || progress ? (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           {progress ? (

@@ -1,6 +1,14 @@
 import type { Sort } from "../scheduledTasks/scheduledTasks.logic";
 import type { ThreadStatusPill } from "../Sidebar.logic";
-import type { Board, BoardsSnapshot, Ticket, TicketEvent } from "@t3tools/contracts";
+import {
+  type Board,
+  type BoardsSnapshot,
+  type BoardViewQuery,
+  normalizeTicketTag,
+  type Ticket,
+  type TicketEvent,
+  type TicketPriority,
+} from "@t3tools/contracts";
 
 export const DEFAULT_NEW_CHAT_MESSAGE = "Work on ticket {key}: {title}";
 
@@ -241,8 +249,13 @@ const PRIORITY_RANK: Record<Ticket["priority"], number> = {
 export interface TicketTreeRow {
   readonly ticket: Ticket;
   readonly depth: number;
+  /** Every live sub-ticket, shown or not, so progress ignores filters. */
   readonly children: ReadonlyArray<Ticket>;
+  /** Some sub-ticket shows under this row when it is expanded. */
+  readonly expandable: boolean;
   readonly expanded: boolean;
+  /** Shown only as the parent of a ticket that matches the filters. */
+  readonly context: boolean;
 }
 
 /**
@@ -256,8 +269,28 @@ export function ticketTreeRows(
   tickets: ReadonlyArray<Ticket>,
   collapsed: ReadonlySet<string>,
   sort: Sort<TicketSortKey> = DEFAULT_TICKET_SORT,
+  /** Ids of the tickets that match the filters; null when nothing filters. */
+  matching: ReadonlySet<string> | null = null,
 ): TicketTreeRow[] {
   const children = ticketChildrenByParent(board, tickets);
+  // Matches and their ancestors, so a matching sub-ticket keeps its place.
+  const shown = matching === null ? null : new Set<string>();
+  if (matching !== null && shown !== null) {
+    const parentOf = new Map<string, string>();
+    for (const [parentId, list] of children) {
+      if (parentId === null) continue;
+      for (const child of list) parentOf.set(child.id, parentId);
+    }
+    for (const id of matching) {
+      let current: string | undefined = id;
+      while (current !== undefined && !shown.has(current)) {
+        shown.add(current);
+        current = parentOf.get(current);
+      }
+    }
+  }
+  const visible = (list: ReadonlyArray<Ticket>) =>
+    shown === null ? list : list.filter((ticket) => shown.has(ticket.id));
   const columnRank = new Map(
     board.columns.toSorted((a, b) => a.position - b.position).map((column, i) => [column.id, i]),
   );
@@ -287,15 +320,139 @@ export function ticketTreeRows(
     Number(missing(a)) - Number(missing(b)) || sign * primary(a, b) || a.number - b.number;
   const rows: TicketTreeRow[] = [];
   const visit = (parentId: string | null, depth: number) => {
-    for (const ticket of (children.get(parentId) ?? []).toSorted(compare)) {
+    for (const ticket of visible(children.get(parentId) ?? []).toSorted(compare)) {
       const own = children.get(ticket.id) ?? [];
-      const expanded = own.length > 0 && !collapsed.has(ticket.id);
-      rows.push({ ticket, depth, children: own, expanded });
+      const expandable = visible(own).length > 0;
+      const expanded = expandable && !collapsed.has(ticket.id);
+      const context = matching !== null && !matching.has(ticket.id);
+      rows.push({ ticket, depth, children: own, expandable, expanded, context });
       if (expanded) visit(ticket.id, depth + 1);
     }
   };
   visit(null, 0);
   return rows;
+}
+
+export const EMPTY_VIEW_QUERY: BoardViewQuery = {
+  tags: [],
+  columnIds: [],
+  priorities: [],
+  sort: null,
+};
+
+/** The board URL's filter and sort params: comma-separated lists, `-` for descending. */
+export interface BoardQuerySearch {
+  readonly tags?: string | undefined;
+  readonly status?: string | undefined;
+  readonly priority?: string | undefined;
+  readonly sort?: string | undefined;
+}
+
+const SORT_KEYS: ReadonlyArray<TicketSortKey> = ["number", "status", "priority", "progress"];
+const PRIORITY_VALUES: ReadonlyArray<TicketPriority> = ["none", "low", "medium", "high", "urgent"];
+
+const splitList = (value: string | undefined) =>
+  (value ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+export function viewQueryFromSearch(search: BoardQuerySearch): BoardViewQuery {
+  const descending = search.sort?.startsWith("-") ?? false;
+  const sortKey = search.sort?.replace(/^-/, "");
+  const sort = SORT_KEYS.find((key) => key === sortKey);
+  return {
+    tags: [...new Set(splitList(search.tags).flatMap((tag) => normalizeTicketTag(tag) ?? []))],
+    columnIds: [...new Set(splitList(search.status))],
+    priorities: PRIORITY_VALUES.filter((priority) => splitList(search.priority).includes(priority)),
+    sort:
+      sort === undefined || (sort === DEFAULT_TICKET_SORT.key && !descending)
+        ? null
+        : { key: sort, descending },
+  };
+}
+
+/** URL params for a query; empty parts are left out (undefined) so the URL stays short. */
+export function viewQuerySearch(query: BoardViewQuery): Required<BoardQuerySearch> {
+  const list = (values: ReadonlyArray<string>) =>
+    values.length > 0 ? values.join(",") : undefined;
+  const sort = query.sort;
+  return {
+    tags: list(query.tags),
+    status: list(query.columnIds),
+    priority: list(query.priorities),
+    sort:
+      sort === null || (sort.key === DEFAULT_TICKET_SORT.key && !sort.descending)
+        ? undefined
+        : `${sort.descending ? "-" : ""}${sort.key}`,
+  };
+}
+
+export function viewQueryFilters(query: BoardViewQuery): boolean {
+  return query.tags.length > 0 || query.columnIds.length > 0 || query.priorities.length > 0;
+}
+
+/** Same filters and sort, ignoring list order and columns the board no longer has. */
+export function sameViewQuery(board: Board, a: BoardViewQuery, b: BoardViewQuery): boolean {
+  const columns = new Set(board.columns.map((column) => column.id));
+  const sameSet = (x: ReadonlyArray<string>, y: ReadonlyArray<string>) => {
+    const left = new Set(x);
+    const right = new Set(y);
+    return left.size === right.size && [...left].every((value) => right.has(value));
+  };
+  const sortOf = (query: BoardViewQuery) =>
+    query.sort === null || (query.sort.key === DEFAULT_TICKET_SORT.key && !query.sort.descending)
+      ? ""
+      : `${query.sort.descending ? "-" : ""}${query.sort.key}`;
+  return (
+    sameSet(a.tags, b.tags) &&
+    sameSet(
+      a.columnIds.filter((id) => columns.has(id)),
+      b.columnIds.filter((id) => columns.has(id)),
+    ) &&
+    sameSet(a.priorities, b.priorities) &&
+    sortOf(a) === sortOf(b)
+  );
+}
+
+/**
+ * Whether a ticket passes the query's filters: any of the tags, any of the
+ * columns, and any of the priorities. Filters naming only deleted columns do not filter.
+ */
+export function ticketMatchesQuery(board: Board, ticket: Ticket, query: BoardViewQuery): boolean {
+  const columnIds = query.columnIds.filter((id) =>
+    board.columns.some((column) => column.id === id),
+  );
+  return (
+    (query.tags.length === 0 || ticket.tags.some((tag) => query.tags.includes(tag))) &&
+    (columnIds.length === 0 || columnIds.includes(ticket.columnId)) &&
+    (query.priorities.length === 0 || query.priorities.includes(ticket.priority))
+  );
+}
+
+export interface BoardTagCount {
+  readonly tag: string;
+  readonly count: number;
+}
+
+/** Tags on a board's live tickets, most used first. */
+export function boardTagCounts(board: Board, tickets: ReadonlyArray<Ticket>): BoardTagCount[] {
+  const counts = new Map<string, number>();
+  for (const ticket of tickets) {
+    if (ticket.boardId !== board.id || ticket.archivedAt !== null) continue;
+    for (const tag of ticket.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([tag, count]) => ({ tag, count }))
+    .toSorted((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+/** Adds or removes one entry of a filter list. */
+export function toggleListEntry<Value extends string>(
+  values: ReadonlyArray<Value>,
+  value: Value,
+): Value[] {
+  return values.includes(value) ? values.filter((entry) => entry !== value) : [...values, value];
 }
 
 /**
@@ -358,6 +515,20 @@ export function describeTicketEvent(event: Pick<TicketEvent, "kind" | "payload">
           : `Set folder to ${text("folderTo")}`;
       }
       return `Changed ${list.join(", ") || "details"}`;
+    }
+    case "tags.changed": {
+      const list = (key: string) => {
+        const value = event.payload[key];
+        return Array.isArray(value) ? value.filter((tag) => typeof tag === "string") : [];
+      };
+      const added = list("added");
+      const removed = list("removed");
+      return [
+        added.length > 0 ? `Tagged ${added.join(", ")}` : null,
+        removed.length > 0 ? `Removed tag ${removed.join(", ")}` : null,
+      ]
+        .filter((part) => part !== null)
+        .join("; ");
     }
     case "criterion.checked":
       return `Checked "${text("text")}"`;

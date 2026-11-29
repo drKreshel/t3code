@@ -63,3 +63,10 @@ export const PRIORITIES: ReadonlyArray<TicketPriority> = [
   "high",
   "urgent",
 ];
+
+/** A stable hue per tag name, so a tag looks the same on every ticket and device. */
+export function tagColor(tag: string): string {
+  let hash = 0;
+  for (const char of tag) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
+  return `oklch(0.65 0.15 ${(hash % 12) * 30})`;
+}
