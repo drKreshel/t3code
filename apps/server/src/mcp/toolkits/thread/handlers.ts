@@ -22,6 +22,7 @@ import {
 } from "../../threadAccess.ts";
 import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedTaskModes.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
+import { requireUserAskedToSettle } from "../../../fork/settlement/agentSettle.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
@@ -425,10 +426,11 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     (input) => [input.threadId, input.parentThreadId ?? undefined],
     (input) =>
       Effect.gen(function* () {
-        const { threads, projection, caller } = yield* readThread(input.threadId);
+        const { threads, projection, caller, scope } = yield* readThread(input.threadId);
         const common = { commandId: yield* newCommandId(), threadId: projection.thread.id };
         const byOwnAgent = caller?.id === projection.thread.id;
         if (input.action === "settle") {
+          yield* requireUserAskedToSettle(scope, caller, threads);
           return yield* threads
             .settleThread({ ...common, byOwnAgent })
             .pipe(Effect.mapError(dispatchFailure));
