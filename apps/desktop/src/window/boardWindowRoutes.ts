@@ -2,7 +2,7 @@
 export function isBoardsRoute(route: string): boolean {
   const path = route.split("?")[0] ?? "";
   return (
-    /^\/(?:boards|pending)(?:[/?]|$)/.test(route) &&
+    /^\/(?:boards(?:[/?]|$)|pending(?:\?|$))/.test(route) &&
     isAppRoute(route) &&
     !path.split("/").some((segment) => segment === "." || segment === "..")
   );

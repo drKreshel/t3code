@@ -53,6 +53,10 @@ export const PendingItemAnswer = Schema.Struct({
 });
 export type PendingItemAnswer = typeof PendingItemAnswer.Type;
 
+/** An agent may offer an option with the same label; a dismissal has no option. */
+export const isPendingDismissal = (answer: PendingItemAnswer | null): boolean =>
+  answer !== null && answer.optionId === null && answer.label === PENDING_DISMISSED_LABEL;
+
 /** The short row lists and counters read; the detail adds the content. */
 export const PendingItemRow = Schema.Struct({
   id: Schema.String,
@@ -126,7 +130,7 @@ export const PendingCommand = Schema.Union([
     text: TrimmedNonEmptyString.check(Schema.isMaxLength(PENDING_TEXT_MAX_LENGTH)),
   }),
   /** Closes an open item as no longer needed and tells its chat; it closes even when the chat is unreachable. */
-  command("dismiss", { id: TrimmedNonEmptyString }),
+  command("dismiss", { id: TrimmedNonEmptyString, version: Schema.Int }),
   command("reopen", { id: TrimmedNonEmptyString }),
   command("priority.set", { id: TrimmedNonEmptyString, priority: PendingItemPriority }),
 ]);

@@ -44,6 +44,7 @@ const base = (overrides: Partial<PendingUpsertInput>): PendingUpsertInput => ({
   runId: "run-1",
   messageId: "message-1",
   ...overrides,
+  callerThreadId: overrides.callerThreadId ?? overrides.ownerThreadId ?? ThreadId.make("chat-a"),
 });
 
 const upsert = (overrides: Partial<PendingUpsertInput>) =>
@@ -365,19 +366,25 @@ it.layer(TestLayer)("PendingItemsService", (it) => {
       sent.length = 0;
       const stale = yield* upsert({ ownerThreadId: ThreadId.make("dismiss-chat"), title: "Old" });
       if (stale.result === "ambiguous") return assert.fail("unexpected ambiguity");
-      assert.deepStrictEqual(yield* service.dispatch({ type: "dismiss", id: stale.item.id }), {
-        sent: 1,
-        failed: [],
-      });
+      assert.deepStrictEqual(
+        yield* service.dispatch({ type: "dismiss", id: stale.item.id, version: 1 }),
+        {
+          sent: 1,
+          failed: [],
+        },
+      );
       assert.include(sent[0]!.text, "no longer needed");
       const detail = yield* service.get(stale.item.id);
       assert.strictEqual(detail?.state, "done");
       assert.strictEqual(detail?.answer?.label, "No longer needed");
       // A second dismiss of a done item sends nothing.
-      assert.deepStrictEqual(yield* service.dispatch({ type: "dismiss", id: stale.item.id }), {
-        sent: 0,
-        failed: [],
-      });
+      assert.deepStrictEqual(
+        yield* service.dispatch({ type: "dismiss", id: stale.item.id, version: 1 }),
+        {
+          sent: 0,
+          failed: [],
+        },
+      );
       assert.strictEqual(sent.length, 1);
       const refused = yield* upsert({ id: stale.item.id, title: "Old" }).pipe(Effect.flip);
       assert.include(refused.message, "no longer needed");
@@ -388,9 +395,56 @@ it.layer(TestLayer)("PendingItemsService", (it) => {
         createNew: true,
       });
       if (lost.result === "ambiguous") return assert.fail("unexpected ambiguity");
-      const result = yield* service.dispatch({ type: "dismiss", id: lost.item.id });
+      const result = yield* service.dispatch({
+        type: "dismiss",
+        id: lost.item.id,
+        version: lost.item.version,
+      });
       assert.strictEqual(result.failed[0]?.ownerThreadId, "archived-chat");
       assert.strictEqual((yield* service.get(lost.item.id))?.state, "done");
+    }),
+  );
+
+  it.effect("refuses a dismiss of a changed item and keeps the source in the owner chat", () =>
+    Effect.gen(function* () {
+      const service = yield* PendingItemsService;
+      const owner = ThreadId.make("source-owner");
+      const created = yield* upsert({ ownerThreadId: owner, title: "Pick a logo" });
+      if (created.result === "ambiguous") return assert.fail("unexpected ambiguity");
+      yield* upsert({
+        ownerThreadId: owner,
+        id: created.item.id,
+        title: "Pick a logo",
+        question: "Which?",
+      });
+      const refused = yield* service
+        .dispatch({ type: "dismiss", id: created.item.id, version: created.item.version })
+        .pipe(Effect.flip);
+      assert.strictEqual(refused.code, "changed");
+      assert.strictEqual((yield* service.get(created.item.id))?.state, "open");
+      assert.strictEqual((yield* service.get(created.item.id))?.sourceMessageId, "message-1");
+
+      // A sub-agent files for its parent: its own turn is not in the parent's history.
+      const forParent = yield* upsert({
+        ownerThreadId: owner,
+        ownerExplicit: true,
+        callerThreadId: ThreadId.make("source-sub-agent"),
+        title: "Approve the palette",
+        messageId: "sub-message",
+        createNew: true,
+      });
+      if (forParent.result === "ambiguous") return assert.fail("unexpected ambiguity");
+      assert.strictEqual((yield* service.get(forParent.item.id))?.sourceMessageId, null);
+
+      // Moving an item to another chat drops the old chat's source.
+      yield* upsert({
+        id: created.item.id,
+        title: "Pick a logo",
+        ownerThreadId: ThreadId.make("source-other"),
+        ownerExplicit: true,
+        callerThreadId: owner,
+      });
+      assert.strictEqual((yield* service.get(created.item.id))?.sourceMessageId, null);
     }),
   );
 });

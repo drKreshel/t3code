@@ -133,7 +133,7 @@ export function usePendingAnswer(
       }),
     dismiss: () =>
       whileBusy(async () => {
-        await dismiss(environmentId, item.id);
+        await dismiss(environmentId, item);
       }),
   };
 }

@@ -188,7 +188,7 @@ function PendingRow({
                 Reopen
               </MenuItem>
             ) : (
-              <MenuItem onClick={() => void dismiss(entry.environmentId, entry.id)}>
+              <MenuItem onClick={() => void dismiss(entry.environmentId, entry)}>
                 No longer needed
               </MenuItem>
             )}

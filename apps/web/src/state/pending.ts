@@ -213,12 +213,12 @@ if (typeof window !== "undefined")
  */
 export function usePendingDismiss(): (
   environmentId: EnvironmentId,
-  id: string,
+  item: { readonly id: string; readonly version: number },
 ) => Promise<PendingCommandResult | null> {
   const dispatch = usePendingDispatch();
   const clearDrafts = usePendingDraftsStore((state) => state.clearDrafts);
-  return async (environmentId: EnvironmentId, id: string) => {
-    const result = await dispatch(environmentId, { type: "dismiss", id });
+  return async (environmentId, { id, version }) => {
+    const result = await dispatch(environmentId, { type: "dismiss", id, version });
     if (result === null) return null;
     clearDrafts([pendingEntryKey({ environmentId, id })]);
     if (result.failed.length > 0)

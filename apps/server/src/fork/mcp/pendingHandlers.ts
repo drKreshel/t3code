@@ -168,6 +168,7 @@ const make = Effect.gen(function* () {
             links: input.links,
             runId,
             messageId,
+            callerThreadId: shell.id,
           }),
         );
         return result.result === "ambiguous"

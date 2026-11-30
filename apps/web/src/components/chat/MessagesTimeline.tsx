@@ -888,7 +888,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     request: revealMessageRequest,
     rows,
     listRef,
-    listReady: findListReady,
+    // Remembered rows can show while the thread syncs; history is not known until it ends.
+    listReady: findListReady && !syncing,
     historyControls,
     onNavigate: navigateTimeline,
   });

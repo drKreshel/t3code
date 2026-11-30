@@ -18,6 +18,7 @@ describe("isBoardsRoute", () => {
     for (const route of [
       "/boardsx",
       "/pendingx",
+      "/pending/x",
       "/settings",
       "//boards",
       "https://evil.test/boards",

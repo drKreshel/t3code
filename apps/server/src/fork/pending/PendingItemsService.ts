@@ -7,6 +7,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   CommandId,
   MessageId,
+  isPendingDismissal,
   PENDING_DISMISSED_LABEL,
   PENDING_DONE_SHOWN,
   type PendingCommand,
@@ -72,6 +73,8 @@ export interface PendingUpsertInput {
   /** The caller's active turn, recorded as where an item started or was last updated. */
   readonly runId: string | null;
   readonly messageId: string | null;
+  /** The chat that called; its turn is the item's source only when it is the owner. */
+  readonly callerThreadId: ThreadId;
 }
 
 export type PendingUpsertResult =
@@ -372,6 +375,10 @@ const make = Effect.gen(function* () {
         if (titleKey === "") return yield* fail("invalid", "Give the item a title with words.");
         const options = yield* checkedOptions(input.options);
         const links = input.links === undefined ? undefined : encodeLinks(input.links);
+        // "Open chat" searches the owner's history, so a sub-agent's turn is no source.
+        const ownTurn = input.callerThreadId === input.ownerThreadId;
+        const sourceRunId = ownTurn ? input.runId : null;
+        const sourceMessageId = ownTurn ? input.messageId : null;
 
         let targetId: string | null = null;
         if (input.id !== undefined) {
@@ -381,7 +388,7 @@ const make = Effect.gen(function* () {
             const how =
               answered === null
                 ? ""
-                : answered.label === PENDING_DISMISSED_LABEL
+                : isPendingDismissal(answered)
                   ? " and the user marked it no longer needed"
                   : " and the user answered it";
             return yield* fail(
@@ -421,7 +428,7 @@ const make = Effect.gen(function* () {
                 ${titleKey}, ${input.kind ?? "decision"}, ${input.priority ?? "normal"},
                 ${textOrNull(input.question)}, ${textOrNull(input.recommendation)},
                 ${textOrNull(input.context)}, ${options ?? "[]"}, ${links ?? "[]"}, 'open',
-                ${input.runId}, ${input.messageId}, ${input.messageId}, ${now}, ${now}, 1)`.pipe(
+                ${sourceRunId}, ${sourceMessageId}, ${input.messageId}, ${now}, ${now}, 1)`.pipe(
             Effect.mapError(openConflict),
           );
           const created = yield* requireRow(id);
@@ -438,6 +445,15 @@ const make = Effect.gen(function* () {
           sql`version = version + 1`,
           input.ownerExplicit ? sql`owner_thread_id = ${input.ownerThreadId}` : null,
           input.ownerExplicit ? sql`project_id = ${input.projectId}` : null,
+          // A move to another chat leaves the old source behind; SET reads the old owner.
+          input.ownerExplicit
+            ? sql`source_run_id = CASE WHEN owner_thread_id = ${input.ownerThreadId}
+                THEN source_run_id ELSE ${sourceRunId} END`
+            : null,
+          input.ownerExplicit
+            ? sql`source_message_id = CASE WHEN owner_thread_id = ${input.ownerThreadId}
+                THEN source_message_id ELSE ${sourceMessageId} END`
+            : null,
           input.ticketKey === undefined ? null : sql`ticket_key = ${ticketKey}`,
           input.kind === undefined ? null : sql`kind = ${input.kind}`,
           input.priority === undefined ? null : sql`priority = ${input.priority}`,
@@ -624,9 +640,17 @@ const make = Effect.gen(function* () {
   });
 
   // Closes first, so an archived or unreachable chat cannot keep the item open.
-  const dismissLocked = Effect.fn("PendingItemsService.dismiss")(function* (id: string) {
+  const dismissLocked = Effect.fn("PendingItemsService.dismiss")(function* (
+    id: string,
+    version: number,
+  ) {
     const row = yield* requireRow(id).pipe(Effect.mapError(toPendingError));
     if (row.state !== "open") return { sent: 0, failed: [] } satisfies PendingCommandResult;
+    if (row.version !== version)
+      return yield* fail(
+        "changed",
+        `${row.id} changed since you opened it. Read it again before you close it.`,
+      );
     yield* transact(
       Effect.gen(function* () {
         const now = yield* nowIso;
@@ -665,7 +689,7 @@ const make = Effect.gen(function* () {
       case "ask":
         return ask(command.id, command.text);
       case "dismiss":
-        return writeLock.withPermits(1)(dismissLocked(command.id));
+        return writeLock.withPermits(1)(dismissLocked(command.id, command.version));
       case "reopen":
         return write(
           Effect.gen(function* () {

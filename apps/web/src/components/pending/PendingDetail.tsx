@@ -1,9 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  type EnvironmentId,
-  PENDING_DISMISSED_LABEL,
-  type PendingItemDetail,
-} from "@t3tools/contracts";
+import { type EnvironmentId, isPendingDismissal, type PendingItemDetail } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   CheckIcon,
@@ -126,7 +122,7 @@ export function PendingDetail({
         ? {}
         : { hash: revealMessageHash(item.sourceMessageId), resetScroll: false }),
     });
-  const dismissed = item.answer?.label === PENDING_DISMISSED_LABEL;
+  const dismissed = isPendingDismissal(item.answer);
   // Angle brackets keep paths with spaces a link.
   const linksMarkdown = item.links.map((link) => `- [${link.label}](<${link.url}>)`).join("\n");
 
