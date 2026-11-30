@@ -682,7 +682,12 @@ const make = Effect.gen(function* () {
     ) satisfies PendingCommandResult;
   });
 
-  const dispatch: PendingItemsService["Service"]["dispatch"] = (command) => {
+  // A command the server received runs to the end even if the socket drops: a send
+  // without its save (or a save without its notice) would leave the chat and the item apart.
+  const dispatch: PendingItemsService["Service"]["dispatch"] = (command) =>
+    Effect.uninterruptible(dispatchCommand(command));
+
+  const dispatchCommand: PendingItemsService["Service"]["dispatch"] = (command) => {
     switch (command.type) {
       case "answer":
         return answer(command.answers);

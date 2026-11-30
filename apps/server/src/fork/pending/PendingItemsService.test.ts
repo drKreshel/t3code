@@ -1,7 +1,9 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ProjectId, ThreadId } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
@@ -13,6 +15,9 @@ import {
 
 const sent: Array<{ threadId: string; text: string }> = [];
 const archived = new Set<string>(["archived-chat"]);
+// Set by a test: delivery to "slow-chat" reports its start, then waits for the release.
+let slowDelivery: { started: Deferred.Deferred<void>; release: Deferred.Deferred<void> } | null =
+  null;
 
 const TestLayer = layerMemory.pipe(
   Layer.provide(
@@ -22,8 +27,15 @@ const TestLayer = layerMemory.pipe(
           return Effect.fail(
             new ThreadManagement.ThreadManagementThreadArchivedError({ threadId: input.threadId }),
           );
+        const slow = input.threadId === "slow-chat" ? slowDelivery : null;
+        const wait =
+          slow === null
+            ? Effect.void
+            : Deferred.succeed(slow.started, undefined).pipe(
+                Effect.andThen(Deferred.await(slow.release)),
+              );
         // Yields like a real dispatch, so concurrent sends can interleave.
-        return Effect.yieldNow.pipe(
+        return Effect.andThen(wait, Effect.yieldNow).pipe(
           Effect.map(() => {
             sent.push({ threadId: input.threadId, text: input.text });
             return {} as ThreadManagement.ThreadManagementSendResult;
@@ -445,6 +457,27 @@ it.layer(TestLayer)("PendingItemsService", (it) => {
         callerThreadId: owner,
       });
       assert.strictEqual((yield* service.get(created.item.id))?.sourceMessageId, null);
+    }),
+  );
+
+  it.effect("still tells the chat when the request is dropped during the send", () =>
+    Effect.gen(function* () {
+      const service = yield* PendingItemsService;
+      sent.length = 0;
+      const slow = { started: yield* Deferred.make<void>(), release: yield* Deferred.make<void>() };
+      slowDelivery = slow;
+      const created = yield* upsert({ ownerThreadId: ThreadId.make("slow-chat"), title: "Slow" });
+      if (created.result === "ambiguous") return assert.fail("unexpected ambiguity");
+      const request = yield* Effect.forkChild(
+        service.dispatch({ type: "dismiss", id: created.item.id, version: created.item.version }),
+      );
+      // The item is saved as done before the notice starts; the socket drops during the notice.
+      yield* Deferred.await(slow.started);
+      assert.strictEqual((yield* service.get(created.item.id))?.state, "done");
+      const drop = yield* Effect.forkChild(Fiber.interrupt(request));
+      yield* Deferred.succeed(slow.release, undefined);
+      yield* Fiber.join(drop);
+      assert.isTrue(sent.some((message) => message.threadId === "slow-chat"));
     }),
   );
 });

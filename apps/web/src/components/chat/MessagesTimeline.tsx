@@ -890,6 +890,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     listRef,
     // Remembered rows can show while the thread syncs; history is not known until it ends.
     listReady: findListReady && !syncing,
+    historyCursor: timelineEntries[0]?.id ?? null,
     historyControls,
     onNavigate: navigateTimeline,
   });

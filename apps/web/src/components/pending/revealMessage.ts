@@ -54,6 +54,7 @@ export function useRevealTimelineMessage({
   rows,
   listRef,
   listReady,
+  historyCursor,
   historyControls,
   onNavigate,
 }: {
@@ -61,6 +62,8 @@ export function useRevealTimelineMessage({
   readonly rows: ReadonlyArray<MessagesTimelineRow>;
   readonly listRef: RefObject<LegendListRef | null>;
   readonly listReady: boolean;
+  /** The oldest loaded timeline entry; it moves with every page, even one of tool activity. */
+  readonly historyCursor: string | null;
   readonly historyControls: MessagesTimelineHistoryControls | undefined;
   /** Releases the timeline's follow before the scroll. */
   readonly onNavigate: () => void;
@@ -77,6 +80,7 @@ export function useRevealTimelineMessage({
       rows: ReadonlyArray<MessagesTimelineRow>,
       loaded: boolean,
       loading: boolean,
+      cursor: string | null,
     ) => {
       if (key === null || messageId === null || settledRef.current === key || !loaded) return;
       if (rows.length === 0) return;
@@ -98,9 +102,9 @@ export function useRevealTimelineMessage({
       if (loading) return;
       if (pagesRef.current.key !== key) pagesRef.current = { key, cursors: new Set() };
       // One request per loaded page: a page that did not reach the message asks for the next.
-      const cursor = rows[0]?.id ?? "first";
-      if (pagesRef.current.cursors.has(cursor)) return;
-      pagesRef.current.cursors.add(cursor);
+      const page = cursor ?? "first";
+      if (pagesRef.current.cursors.has(page)) return;
+      pagesRef.current.cursors.add(page);
       historyControls.onLoadEarlier(messageId);
     },
   );
@@ -109,7 +113,7 @@ export function useRevealTimelineMessage({
   const loading = historyControls?.loading ?? false;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages history and scrolls the virtual list once the requested message's row exists
   useEffect(
-    () => step(key, messageId, rows, listReady, loading),
-    [key, messageId, rows, listReady, loading],
+    () => step(key, messageId, rows, listReady, loading, historyCursor),
+    [key, messageId, rows, listReady, loading, historyCursor],
   );
 }
