@@ -2,7 +2,13 @@ import type { Board, BoardsSnapshot, Ticket } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  boardTagCounts,
   describeTicketEvent,
+  EMPTY_VIEW_QUERY,
+  sameViewQuery,
+  ticketMatchesQuery,
+  viewQueryFromSearch,
+  viewQuerySearch,
   indexBoards,
   positionBetween,
   resolveTicketStatusIndicator,
@@ -32,6 +38,7 @@ const board: Board = {
     { id: "review", name: "Review", color: "violet", position: 2, autoMove: null },
     { id: "done", name: "Done", color: "green", position: 3, autoMove: null },
   ],
+  views: [],
   createdAt: "",
   updatedAt: "",
   archivedAt: null,
@@ -51,6 +58,7 @@ const ticket = (id: string, overrides: Partial<Ticket> = {}): Ticket => ({
   requires: [],
   parentId: null,
   criteria: [],
+  tags: [],
   threadKeys: [],
   createdAt: "",
   updatedAt: "",
@@ -399,5 +407,103 @@ describe("resolveTicketStatusIndicator", () => {
     );
     expect(resolveTicketStatusIndicator([pill("Working"), pill("Failed")])?.label).toBe("Failed");
     expect(resolveTicketStatusIndicator([null])).toBeNull();
+  });
+});
+
+describe("board filters", () => {
+  const tree = [
+    ticket("epic", { number: 1, columnId: "review", tags: ["payments"] }),
+    ticket("api", { number: 2, parentId: "epic", columnId: "done", tags: ["bug"] }),
+    ticket("ui", { number: 3, parentId: "epic", columnId: "todo", priority: "urgent" }),
+    ticket("loose", { number: 4, columnId: "todo", tags: ["bug", "ui polish"] }),
+    ticket("old", { number: 5, tags: ["bug"], archivedAt: "2026-01-01T00:00:00.000Z" }),
+  ];
+  const matching = (query: typeof EMPTY_VIEW_QUERY) =>
+    new Set(
+      tree
+        .filter((entry) => entry.archivedAt === null && ticketMatchesQuery(board, entry, query))
+        .map((entry) => entry.id),
+    );
+
+  it("matches any tag, any column, and any priority, and combines the three", () => {
+    expect(matching({ ...EMPTY_VIEW_QUERY, tags: ["bug", "payments"] })).toEqual(
+      new Set(["epic", "api", "loose"]),
+    );
+    expect(matching({ ...EMPTY_VIEW_QUERY, tags: ["bug"], columnIds: ["todo"] })).toEqual(
+      new Set(["loose"]),
+    );
+    expect(matching({ ...EMPTY_VIEW_QUERY, priorities: ["urgent", "high"] })).toEqual(
+      new Set(["ui"]),
+    );
+    // A filter naming only a deleted column does not hide every ticket.
+    expect(matching({ ...EMPTY_VIEW_QUERY, columnIds: ["gone"] }).size).toBe(4);
+  });
+
+  it("keeps a matching sub-ticket under its parent, shown as context", () => {
+    const rows = ticketTreeRows(
+      board,
+      tree,
+      new Set(),
+      undefined,
+      matching({ ...EMPTY_VIEW_QUERY, tags: ["bug"] }),
+    );
+    expect(rows.map((row) => [row.ticket.id, row.depth, row.context])).toEqual([
+      ["loose", 0, false],
+      ["epic", 0, true],
+      ["api", 1, false],
+    ]);
+    // Progress still counts every sub-ticket, shown or not.
+    expect(rows[1]!.children.map((child) => child.id)).toEqual(["api", "ui"]);
+  });
+
+  it("counts tags on the board's live tickets, most used first", () => {
+    expect(boardTagCounts(board, tree)).toEqual([
+      { tag: "bug", count: 2 },
+      { tag: "payments", count: 1 },
+      { tag: "ui polish", count: 1 },
+    ]);
+  });
+
+  it("round-trips the URL and treats board order as no sort", () => {
+    const query = viewQueryFromSearch({
+      tags: "Bug, UI  Polish",
+      status: "todo,review",
+      priority: "urgent,bogus",
+      sort: "-priority",
+    });
+    expect(query).toEqual({
+      tags: ["bug", "ui polish"],
+      columnIds: ["todo", "review"],
+      priorities: ["urgent"],
+      sort: { key: "priority", descending: true },
+    });
+    expect(viewQueryFromSearch(viewQuerySearch(query))).toEqual(query);
+    expect(viewQueryFromSearch({ sort: "status" }).sort).toBeNull();
+    expect(viewQuerySearch(EMPTY_VIEW_QUERY)).toEqual({
+      tags: undefined,
+      status: undefined,
+      priority: undefined,
+      sort: undefined,
+    });
+  });
+
+  it("compares views ignoring order and deleted columns", () => {
+    const saved = { ...EMPTY_VIEW_QUERY, tags: ["bug", "ui"], columnIds: ["todo", "gone"] };
+    expect(
+      sameViewQuery(board, saved, {
+        ...EMPTY_VIEW_QUERY,
+        tags: ["ui", "bug"],
+        columnIds: ["todo"],
+      }),
+    ).toBe(true);
+    expect(
+      sameViewQuery(board, saved, { ...saved, sort: { key: "number", descending: false } }),
+    ).toBe(false);
+  });
+
+  it("describes tag changes in the timeline", () => {
+    expect(
+      describeTicketEvent({ kind: "tags.changed", payload: { added: ["bug"], removed: ["ui"] } }),
+    ).toBe("Tagged bug; Removed tag ui");
   });
 });

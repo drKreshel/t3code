@@ -3,6 +3,7 @@
  * server in a separate `fork.sqlite`, so this contract is independent of the
  * orchestration model.
  */
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 
@@ -88,6 +89,52 @@ export const ColumnSpec = Schema.Struct({
 });
 export type ColumnSpec = typeof ColumnSpec.Type;
 
+/** A free-form ticket label like `bug` or `payment-feature`. */
+const TICKET_TAG_MAX_LENGTH = 40;
+export const TicketTag = TrimmedNonEmptyString.check(Schema.isMaxLength(TICKET_TAG_MAX_LENGTH));
+
+/**
+ * The stored form of a tag: lowercase, single spaces, no commas (lists of
+ * tags are comma-separated in URLs and inputs). Null when nothing is left.
+ */
+export function normalizeTicketTag(raw: string): string | null {
+  const tag = raw
+    .replace(/,/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .slice(0, TICKET_TAG_MAX_LENGTH)
+    .trim();
+  return tag === "" ? null : tag;
+}
+
+export const BoardViewSortKey = Schema.Literals(["number", "status", "priority", "progress"]);
+export type BoardViewSortKey = typeof BoardViewSortKey.Type;
+
+/**
+ * What a board shows. Each list matches any of its entries; the lists combine,
+ * and an empty list does not filter. A null sort is the board's column order.
+ */
+export const BoardViewQuery = Schema.Struct({
+  tags: Schema.Array(TicketTag),
+  columnIds: Schema.Array(TrimmedNonEmptyString),
+  priorities: Schema.Array(TicketPriority),
+  sort: Schema.NullOr(Schema.Struct({ key: BoardViewSortKey, descending: Schema.Boolean })),
+});
+export type BoardViewQuery = typeof BoardViewQuery.Type;
+
+/** A named filter and sort of one board; pinned ones get a sidebar link. */
+export const SavedBoardView = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString,
+  query: BoardViewQuery,
+  pinnedAt: Schema.NullOr(IsoDateTime),
+  position: Schema.Number,
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type SavedBoardView = typeof SavedBoardView.Type;
+
 export const Board = Schema.Struct({
   id: TrimmedNonEmptyString,
   key: BoardKey,
@@ -102,6 +149,8 @@ export const Board = Schema.Struct({
   pinnedAt: Schema.NullOr(IsoDateTime),
   position: Schema.Number,
   columns: Schema.Array(BoardColumn),
+  /** Defaults to none for snapshots from older servers. */
+  views: Schema.Array(SavedBoardView).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   archivedAt: Schema.NullOr(IsoDateTime),
@@ -136,6 +185,8 @@ export const Ticket = Schema.Struct({
   /** The parent ticket on the same board; sub-tickets nest at any depth, never in a cycle. */
   parentId: Schema.NullOr(TrimmedNonEmptyString),
   criteria: Schema.Array(TicketCriterion),
+  /** Normalized tags (see `normalizeTicketTag`), sorted; none for older servers. */
+  tags: Schema.Array(TicketTag).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   /** Scoped thread keys (`environmentId:threadId`) linked to this ticket. */
   threadKeys: Schema.Array(Schema.String),
   createdAt: IsoDateTime,
@@ -209,6 +260,20 @@ export const BoardsCommand = Schema.Union([
   command("board.archive", { boardId: Id, archived: Schema.Boolean }),
   command("board.delete", { boardId: Id }),
   command("board.reorder", { boardId: Id, position: Schema.Number }),
+  /** Names are unique per board, ignoring case. */
+  command("view.create", {
+    boardId: Id,
+    name: TrimmedNonEmptyString,
+    query: BoardViewQuery,
+    pinned: Schema.optional(Schema.Boolean),
+  }),
+  command("view.update", {
+    viewId: Id,
+    name: Schema.optional(TrimmedNonEmptyString),
+    query: Schema.optional(BoardViewQuery),
+    pinned: Schema.optional(Schema.Boolean),
+  }),
+  command("view.delete", { viewId: Id }),
   command("column.create", {
     boardId: Id,
     name: TrimmedNonEmptyString,
@@ -232,6 +297,7 @@ export const BoardsCommand = Schema.Union([
     criteria: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
     requires: Schema.optional(Schema.Array(Id)),
     parentId: Schema.optional(Id),
+    tags: Schema.optional(Schema.Array(TicketTag)),
   }),
   command("ticket.update", {
     ticketId: Id,
@@ -241,6 +307,8 @@ export const BoardsCommand = Schema.Union([
     description: Schema.optional(Schema.String),
     priority: Schema.optional(TicketPriority),
     projectKey: Schema.optional(Schema.NullOr(Schema.String)),
+    /** Replaces every tag; the server normalizes and dedupes them. */
+    tags: Schema.optional(Schema.Array(TicketTag)),
   }),
   command("ticket.move", {
     ticketId: Id,

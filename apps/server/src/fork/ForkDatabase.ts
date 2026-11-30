@@ -413,6 +413,28 @@ const MIGRATIONS: ReadonlyArray<{ readonly version: number; readonly statements:
       `CREATE INDEX fork_pending_item_messages_item ON fork_pending_item_messages(item_id, created_at)`,
     ],
   },
+  {
+    // Ticket tags, and saved board views (a named filter and sort).
+    version: 22,
+    statements: [
+      `CREATE TABLE fork_ticket_tags (
+        ticket_id TEXT NOT NULL REFERENCES fork_tickets(id) ON DELETE CASCADE,
+        tag TEXT NOT NULL,
+        PRIMARY KEY (ticket_id, tag)
+      )`,
+      `CREATE TABLE fork_board_views (
+        id TEXT PRIMARY KEY,
+        board_id TEXT NOT NULL REFERENCES fork_boards(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        query_json TEXT NOT NULL,
+        pinned_at TEXT,
+        position REAL NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX fork_board_views_board ON fork_board_views(board_id, position)`,
+    ],
+  },
 ];
 
 export const runForkMigrations = Effect.gen(function* () {

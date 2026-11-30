@@ -123,6 +123,58 @@ const makeHarness = Effect.gen(function* () {
 const BoardsTestLayer = layerMemory.pipe(Layer.provide(NodeServices.layer));
 
 describe("boards toolkit handlers", () => {
+  it.effect("tags tickets, filters by tag, and saves pinned views through MCP", () =>
+    Effect.gen(function* () {
+      const { call } = yield* makeHarness;
+      yield* call("create_board", { name: "Salon", key: "SAL" });
+      const bug = yield* call("create_ticket", { board: "SAL", title: "Crash", tags: ["Bug"] });
+      yield* call("create_ticket", { board: "SAL", title: "Pay", tags: ["payment-feature"] });
+      yield* call("update_ticket", { ticket: bug.key, addTags: ["UI"], removeTags: ["bug"] });
+      expect((yield* call("get_ticket", { ticket: bug.key })).tags).toEqual(["ui"]);
+      const listed = yield* call("list_tickets", { board: "SAL", tags: ["Payment-Feature"] });
+      expect(listed.tickets.map((ticket) => ticket.title)).toEqual(["Pay"]);
+
+      const saved = yield* call("update_board", {
+        board: "SAL",
+        saveViews: [
+          { view: "Payments", tags: ["payment-feature"], columns: ["todo"], pinned: true },
+        ],
+      });
+      expect(saved.tags).toEqual([
+        { tag: "payment-feature", tickets: 1 },
+        { tag: "ui", tickets: 1 },
+      ]);
+      expect(saved.views).toEqual([
+        {
+          name: "Payments",
+          pinned: true,
+          tags: ["payment-feature"],
+          columns: ["Todo"],
+          priorities: [],
+          sort: null,
+        },
+      ]);
+
+      const renamed = yield* call("update_board", {
+        board: "SAL",
+        saveViews: [{ view: "payments", rename: "Money", priorities: ["high"] }],
+      });
+      expect(renamed.views[0]).toMatchObject({
+        name: "Money",
+        tags: ["payment-feature"],
+        priorities: ["high"],
+        pinned: true,
+      });
+
+      const badColumn = yield* Effect.flip(
+        call("update_board", { board: "SAL", saveViews: [{ view: "X", columns: ["Nope"] }] }),
+      );
+      expect(badColumn.message).toContain("Nope");
+      const removed = yield* call("update_board", { board: "SAL", removeViews: ["money"] });
+      expect(removed.views).toEqual([]);
+    }).pipe(Effect.provide(BoardsTestLayer)),
+  );
+
   it.effect("creates, lists, changes, and clears board icons through MCP", () =>
     Effect.gen(function* () {
       const { call } = yield* makeHarness;

@@ -52,7 +52,13 @@ import { OpenInNewWindowButton } from "./OpenInNewWindowButton";
 import { SubTicketProgressMeter } from "./SubTicketProgressMeter";
 import { TicketPins } from "./TicketPins";
 import { isBoardWindow, openInMainWindow } from "../../boardWindow";
-import { describeTicketEvent, subTicketProgress, ticketDescendantIds } from "./boards.logic";
+import {
+  boardTagCounts,
+  describeTicketEvent,
+  subTicketProgress,
+  ticketDescendantIds,
+} from "./boards.logic";
+import { TicketTagsEditor } from "./TicketTagsEditor";
 import { BoardsPageFrame, BoardsStatusMessage } from "./BoardsPageFrame";
 import { columnDotClass, PRIORITIES, PRIORITY_LABEL } from "./boardsPresentation";
 import { useBoardsModel, type TicketView } from "./useBoardsModel";
@@ -1160,6 +1166,16 @@ function TicketProperties({
             ))}
           </SelectPopup>
         </Select>
+      </PropertyRow>
+      <PropertyRow label="Tags">
+        <TicketTagsEditor
+          ticket={ticket}
+          boardTags={boardTagCounts(
+            board,
+            [...viewById.values()].map((candidate) => candidate.ticket),
+          )}
+          readOnly={readOnly}
+        />
       </PropertyRow>
       <PropertyRow label="Project">
         <Menu>
