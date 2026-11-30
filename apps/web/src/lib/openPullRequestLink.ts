@@ -14,6 +14,8 @@ import {
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 
 import { canOpenLinksInApp } from "../browser/browserLinkTarget";
+import { SORT_OPTIONS } from "../components/pullRequest/pullRequestListOptions";
+import type { PullRequestListSort } from "../components/pullRequest/pullRequestListPreferences";
 import { useOpenLink } from "../browser/useOpenLink";
 import { useClientSettings } from "../hooks/useSettings";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
@@ -133,8 +135,12 @@ export function useOpenChangeRequestLink(
         if (resolvedPanelRef === PULL_REQUESTS_PANEL_REF) {
           void navigate({
             to: "/pull-requests",
-            search: (previous) => ({
+            // `previous` can be another page's search, such as a board's own `sort`.
+            search: ({ sort, ...previous }) => ({
               ...previous,
+              ...(SORT_OPTIONS.some((option) => option.value === sort)
+                ? { sort: sort as PullRequestListSort }
+                : {}),
               involvement: previous.involvement ?? "all",
               state: previous.state ?? "all",
               ...pullRequestsSearch,
