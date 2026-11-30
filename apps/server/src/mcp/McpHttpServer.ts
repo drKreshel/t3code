@@ -113,6 +113,8 @@ import { AgentTerminalToolkitHandlersLive } from "../fork/mcp/terminalHandlers.t
 import { AgentTerminalToolkit } from "../fork/mcp/terminalTools.ts";
 import { ThreadPinsToolkitHandlersLive } from "../fork/mcp/pinsHandlers.ts";
 import { ThreadPinsToolkit } from "../fork/mcp/pinsTools.ts";
+import { PendingToolkitHandlersLive } from "../fork/mcp/pendingHandlers.ts";
+import { PendingToolkit } from "../fork/mcp/pendingTools.ts";
 import * as IssuesHandlers from "./toolkits/issues/handlers.ts";
 import { IssuesToolkit } from "./toolkits/issues/tools.ts";
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
@@ -1575,11 +1577,12 @@ const layerDeviceScreenshotRegistration = imageToolRegistration(
   DeviceHandlers.layerScreenshot,
 );
 
-// Fork: boards, tickets, agent terminals, and chat pins.
+// Fork: boards, tickets, agent terminals, chat pins, and pending items.
 const BoardsToolkitRegistrationLive = Layer.mergeAll(
   toolkitRegistration(BoardsToolkit, BoardsToolkitHandlersLive),
   toolkitRegistration(AgentTerminalToolkit, AgentTerminalToolkitHandlersLive),
   toolkitRegistration(ThreadPinsToolkit, ThreadPinsToolkitHandlersLive),
+  toolkitRegistration(PendingToolkit, PendingToolkitHandlersLive),
 );
 
 export const layerDeviceToolkit = Layer.mergeAll(

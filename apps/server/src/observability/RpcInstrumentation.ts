@@ -4,6 +4,7 @@ import {
   FORK_SKILLS_WS_METHODS,
   FORK_TEMPLATES_WS_METHODS,
   FORK_THREAD_PINS_WS_METHODS,
+  FORK_PENDING_WS_METHODS,
   FORK_WORKSPACES_WS_METHODS,
   ORCHESTRATION_V2_WS_METHODS,
   WS_METHODS,
@@ -301,6 +302,9 @@ const RPC_AGGREGATES = {
   [FORK_SKILLS_WS_METHODS.saveSettings]: "fork-skills",
   [FORK_THREAD_PINS_WS_METHODS.subscribe]: "fork-thread-pins",
   [FORK_THREAD_PINS_WS_METHODS.dispatch]: "fork-thread-pins",
+  [FORK_PENDING_WS_METHODS.subscribe]: "fork-pending",
+  [FORK_PENDING_WS_METHODS.subscribeItem]: "fork-pending",
+  [FORK_PENDING_WS_METHODS.dispatch]: "fork-pending",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

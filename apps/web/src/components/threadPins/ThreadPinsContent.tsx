@@ -26,7 +26,7 @@ function pinTargetLabel(target: string): string {
 }
 
 /** What chat markdown needs to show file links and `$skill` names as chips. */
-function useThreadMarkdownContext(threadRef: ScopedThreadRef) {
+export function useThreadMarkdownContext(threadRef: ScopedThreadRef) {
   const thread = useThreadShell(threadRef);
   const project = useProject(
     thread === null ? null : scopeProjectRef(thread.environmentId, thread.projectId),

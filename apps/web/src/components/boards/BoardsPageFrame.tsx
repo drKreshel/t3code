@@ -25,6 +25,7 @@ const ROOT_PATHS = {
   Boards: "/boards",
   Skills: "/skills",
   "Scheduled Tasks": "/scheduled",
+  Pending: "/pending",
 } as const;
 
 /**

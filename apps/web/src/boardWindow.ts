@@ -8,8 +8,9 @@ export const isBoardWindow = boardWindows?.isBoardWindow === true;
 /** Whether this client can open boards in their own desktop window. */
 export const canOpenBoardWindows = boardWindows !== undefined;
 
+/** Board windows also show Pending, the other page of work waiting on the user. */
 export function isBoardsPathname(pathname: string): boolean {
-  return pathname === "/boards" || pathname.startsWith("/boards/");
+  return pathname === "/boards" || pathname.startsWith("/boards/") || pathname === "/pending";
 }
 
 export function openBoardWindow(route: string): void {

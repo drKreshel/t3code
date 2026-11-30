@@ -6,6 +6,7 @@ import {
   BookOpenIcon,
   SquareKanbanIcon,
   CalendarClockIcon,
+  InboxIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
@@ -50,6 +51,7 @@ import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { useBoardsNeedsYouCount } from "~/components/boards/useBoardsModel";
+import { usePendingCounts } from "~/state/pending";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -217,6 +219,7 @@ function SidebarUtilityItem({
   onClick,
   isActive = false,
   count = 0,
+  countVariant = "warning",
 }: {
   icon: ReactNode;
   label: string;
@@ -224,6 +227,8 @@ function SidebarUtilityItem({
   isActive?: boolean;
   /** Shown as a dot with a number over the icon when above zero. */
   count?: number;
+  /** Fork: Pending shows a neutral count until an item is high priority. */
+  countVariant?: "warning" | "outline";
 }) {
   return (
     <SidebarMenuItem className="relative shrink-0">
@@ -242,7 +247,7 @@ function SidebarUtilityItem({
       />
       {count > 0 ? (
         <Badge
-          variant="warning"
+          variant={countVariant}
           size="sm"
           className="pointer-events-none absolute -top-0.5 -right-0.5"
         >
@@ -287,6 +292,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
 
   const boardsNeedsYou = useBoardsNeedsYouCount();
+  const pendingCounts = usePendingCounts();
+  const handlePendingClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/pending" });
+  };
   const handleBoardsClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/boards" });
@@ -346,6 +356,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleIssuesClick}
             />
           ) : null}
+          <SidebarUtilityItem
+            icon={<InboxIcon />}
+            label={gt("Pending", { $context: "sidebar link to the page of pending decisions" })}
+            isActive={page === "pending"}
+            onClick={handlePendingClick}
+            count={pendingCounts.open}
+            countVariant={pendingCounts.high > 0 ? "warning" : "outline"}
+          />
           <SidebarUtilityItem
             icon={<SquareKanbanIcon />}
             label={gt("Boards", { $context: "sidebar link to the boards page" })}
