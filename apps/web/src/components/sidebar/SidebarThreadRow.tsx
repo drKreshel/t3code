@@ -7,6 +7,8 @@ import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../CustomSnoozeDialog";
 import { useThreadTicketKey } from "../../state/boards";
+import { useThreadPendingCount } from "../../state/pending";
+import { PendingThreadMarker } from "../pending/PendingThreadMarker";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
@@ -778,11 +780,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       releaseLease?.();
     };
   };
-  // Fork: the key of the board ticket this chat is linked to.
+  // Fork: the key of the board ticket this chat is linked to, and its open pending items.
   const linkedTicketKey = useThreadTicketKey(threadKey);
-  const ticketKeyLabel = linkedTicketKey ? (
-    <span className="shrink-0 font-mono text-xs text-muted-foreground">{linkedTicketKey}</span>
-  ) : null;
+  const pendingCount = useThreadPendingCount(threadKey);
+  const ticketKeyLabel =
+    linkedTicketKey || pendingCount > 0 ? (
+      <>
+        {pendingCount > 0 ? <PendingThreadMarker count={pendingCount} /> : null}
+        {linkedTicketKey ? (
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">
+            {linkedTicketKey}
+          </span>
+        ) : null}
+      </>
+    ) : null;
   const isRegeneratingTitle = thread.titleRegeneration != null;
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
   const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt);

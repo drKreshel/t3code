@@ -79,6 +79,7 @@ export * from "./forkSkills.ts";
 export * from "./forkWorkspaces.ts";
 export * from "./forkBoardTemplates.ts";
 export * from "./forkThreadPins.ts";
+export * from "./forkPending.ts";
 export * from "./forkOrganizingIcon.ts";
 export * from "./worktreeSetup.ts";
 export * from "./secretRequest.ts";

@@ -10,11 +10,14 @@ describe("isBoardsRoute", () => {
       "/boards/WEB",
       "/boards/WEB/12",
       "/boards/WEB?ticket=3",
+      "/pending",
+      "/pending?env=e1&item=P-3",
     ]) {
       expect(isBoardsRoute(route)).toBe(true);
     }
     for (const route of [
       "/boardsx",
+      "/pendingx",
       "/settings",
       "//boards",
       "https://evil.test/boards",

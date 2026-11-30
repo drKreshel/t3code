@@ -15,6 +15,9 @@ import {
   FORK_TEMPLATES_WS_METHODS,
   FORK_WORKSPACES_WS_METHODS,
   FORK_THREAD_PINS_WS_METHODS,
+  FORK_PENDING_WS_METHODS,
+  type PendingCommand,
+  PendingError,
   type TemplatesCommand,
   type ThreadPinsCommand,
   ThreadPinsError,
@@ -30,6 +33,7 @@ import { makeThreadAgentContext } from "./agentContext/AgentContext.ts";
 import { BoardsService } from "./boards/BoardsService.ts";
 import { SkillsService } from "./skills/SkillsService.ts";
 import { ThreadPinsService } from "./threadPins/ThreadPinsService.ts";
+import { PendingItemsService } from "./pending/PendingItemsService.ts";
 import { BoardTemplates } from "./templates/BoardTemplates.ts";
 import { TicketWorkspaces } from "./workspaces/TicketWorkspaces.ts";
 
@@ -46,6 +50,11 @@ const workspacesUnavailable = new WorkspacesCommandError({
 const pinsUnavailable = new ThreadPinsError({
   code: "storage",
   message: "Chat pins are not available on this server.",
+});
+
+const pendingUnavailable = new PendingError({
+  code: "storage",
+  message: "Pending items are not available on this server.",
 });
 
 const unavailable = new BoardsCommandError({
@@ -70,6 +79,7 @@ export const makeForkRpcHandlers = Effect.fn("rpcHandlers.makeForkRpcHandlers")(
   const threadAgentContext = yield* makeThreadAgentContext;
   const skills = yield* Effect.serviceOption(SkillsService);
   const pins = yield* Effect.serviceOption(ThreadPinsService);
+  const pending = yield* Effect.serviceOption(PendingItemsService);
   const withSkills = <A>(
     run: (service: SkillsService["Service"]) => Effect.Effect<A, SkillsError>,
   ): Effect.Effect<A, SkillsError> =>
@@ -113,6 +123,21 @@ export const makeForkRpcHandlers = Effect.fn("rpcHandlers.makeForkRpcHandlers")(
     [FORK_THREAD_PINS_WS_METHODS.dispatch]: (command: ThreadPinsCommand) =>
       Option.match(pins, {
         onNone: () => Effect.fail(pinsUnavailable),
+        onSome: (service) => service.dispatch(command),
+      }),
+    [FORK_PENDING_WS_METHODS.subscribe]: () =>
+      Option.match(pending, {
+        onNone: () => Stream.fail(pendingUnavailable),
+        onSome: (service) => service.stream,
+      }),
+    [FORK_PENDING_WS_METHODS.subscribeItem]: (input: { readonly id: string }) =>
+      Option.match(pending, {
+        onNone: () => Stream.fail(pendingUnavailable),
+        onSome: (service) => service.itemStream(input.id),
+      }),
+    [FORK_PENDING_WS_METHODS.dispatch]: (command: PendingCommand) =>
+      Option.match(pending, {
+        onNone: () => Effect.fail(pendingUnavailable),
         onSome: (service) => service.dispatch(command),
       }),
     [FORK_TEMPLATES_WS_METHODS.subscribe]: () =>

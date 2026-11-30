@@ -1,8 +1,8 @@
-/** The routes a board window may load: the boards pages and nothing else. */
+/** The routes a board window may load: the boards pages and Pending, nothing else. */
 export function isBoardsRoute(route: string): boolean {
   const path = route.split("?")[0] ?? "";
   return (
-    /^\/boards(?:[/?]|$)/.test(route) &&
+    /^\/(?:boards|pending)(?:[/?]|$)/.test(route) &&
     isAppRoute(route) &&
     !path.split("/").some((segment) => segment === "." || segment === "..")
   );
