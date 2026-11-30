@@ -190,6 +190,7 @@ cmd_backup() {
   for file in state.sqlite statev2.sqlite fork.sqlite; do
     [ -f "$DATA_DIR/$file" ] && needed_kb=$((needed_kb + $(du -k "$DATA_DIR/$file" | cut -f1)))
   done
+  mkdir -p "$BACKUP_ROOT"
   free_kb="$(df -k "$BACKUP_ROOT" | awk 'NR == 2 { print $4 }')"
   # The rotation below deletes older backups anyway; when short on room, do it first. A failed
   # backup still installs nothing, so the live data stays the copy that matters.
@@ -217,9 +218,24 @@ cmd_backup() {
         source="file:$source?mode=ro&immutable=1"
       fi
       if ! sqlite3 -readonly "$source" "VACUUM INTO '$dir/$file'"; then
-        log "Backup failed for $file; nothing was installed."
-        rm -rf "${dir:?}"
-        return 1
+        # A copy can fail on a sound file (it read as "malformed" once, then checked clean).
+        # Say whether the live database is damaged, and copy again only when it is not.
+        rm -f "$dir/$file"
+        log "Copying $file failed; checking it for damage (this can take minutes)"
+        local check
+        check="$(sqlite3 -readonly "$source" "PRAGMA quick_check" 2>&1)" || true
+        if [ "$check" != ok ]; then
+          log "$file failed SQLite's integrity check; the live database is damaged; nothing was installed:"
+          printf '%s\n' "$check" | head -5
+          rm -rf "${dir:?}"
+          return 2
+        fi
+        log "$file passed SQLite's integrity check; copying it again"
+        if ! sqlite3 -readonly "$source" "VACUUM INTO '$dir/$file'"; then
+          log "Backup failed for $file, though the live database is not damaged; nothing was installed."
+          rm -rf "${dir:?}"
+          return 1
+        fi
       fi
     fi
   done
@@ -246,7 +262,13 @@ cmd_install() {
   zip="$(latest_zip)"
   [ -n "$zip" ] || die "No build found. Run: $0 build"
   require_app_quit
-  cmd_backup || die "Backup failed; nothing was installed."
+  local backup_status=0
+  cmd_backup || backup_status=$?
+  if [ "$backup_status" -eq 2 ]; then
+    printf '\033[31merror:\033[0m %s\n' "A database is damaged; nothing was installed." >&2
+    exit 2
+  fi
+  [ "$backup_status" -eq 0 ] || die "Backup failed; nothing was installed."
   # The backup takes a while; if T3 Code was reopened meanwhile, moving its
   # bundle aside would leave the old build running after the install.
   if stable_app_running; then
@@ -319,7 +341,11 @@ cmd_restart() {
   if (cmd_install); then
     installed=true
   else
-    result="Update failed; the previous app was kept. See $RESTART_LOG"
+    if [ $? -eq 2 ]; then
+      result="Update cancelled: a T3 Code database failed its integrity check. Nothing was installed. See $RESTART_LOG"
+    else
+      result="Update failed; the previous app was kept. See $RESTART_LOG"
+    fi
     # Install moves the old app aside before unpacking; put it back if needed.
     if [ -z "$(installed_app_paths)" ]; then
       restore_previous_apps
@@ -330,7 +356,7 @@ cmd_restart() {
     if [ "$installed" = true ]; then
       result="Installed, but T3 Code did not reopen. Open it from Applications."
     else
-      result="Update failed; the previous app was kept. Open it from Applications. See $RESTART_LOG"
+      result="T3 Code did not reopen; open it from Applications. $result"
     fi
   fi
   log "$result"
@@ -384,9 +410,14 @@ cmd_relaunch() {
     notify "Relaunch cancelled: T3 Code did not quit."
     die "T3 Code did not quit within 90s."
   fi
-  cmd_backup || log "Backup failed; reopening anyway."
+  local backup_status=0
+  cmd_backup || backup_status=$?
+  [ "$backup_status" -eq 0 ] || log "Backup failed; reopening anyway."
   local result="Reopened."
   reopen_app || result="T3 Code did not reopen. Open it from Applications."
+  if [ "$backup_status" -eq 2 ]; then
+    result="$result A T3 Code database failed its integrity check. See $RESTART_LOG"
+  fi
   log "$result"
   notify "$result"
 }
