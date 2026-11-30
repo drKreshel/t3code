@@ -47,7 +47,7 @@ import {
 } from "../ui/menu";
 import { ScrollArea } from "../ui/scroll-area";
 import { toastManager } from "../ui/toast";
-import { useProjects, useThreadShells } from "../../state/entities";
+import { useProjects, useQuietThreadShells } from "../../state/entities";
 import {
   usePendingDismiss,
   usePendingDispatch,
@@ -203,7 +203,8 @@ export function PendingPage() {
   const navigate = useNavigate();
   const search = useSearch({ from: "/pending" });
   const entries = usePendingEntries();
-  const shells = useThreadShells();
+  // Quiet: titles and Needs-you flags only, so streaming chats do not re-render the list.
+  const shells = useQuietThreadShells();
   const projects = useProjects();
   const drafts = usePendingDraftsStore((state) => state.drafts);
   const clearDrafts = usePendingDraftsStore((state) => state.clearDrafts);

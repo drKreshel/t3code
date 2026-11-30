@@ -639,13 +639,35 @@ const make = Effect.gen(function* () {
     return { sent: 1, failed: [] } satisfies PendingCommandResult;
   });
 
-  // Closes first, so an archived or unreachable chat cannot keep the item open.
-  const dismissLocked = Effect.fn("PendingItemsService.dismiss")(function* (
+  // Closes first, so an archived or unreachable chat cannot keep the item open. Only the
+  // check and the save hold the write lock; the notice can wait on a worktree restore.
+  const dismiss = Effect.fn("PendingItemsService.dismiss")(function* (id: string, version: number) {
+    const row = yield* writeLock.withPermits(1)(closeAsDismissed(id, version));
+    if (row === null) return { sent: 0, failed: [] } satisfies PendingCommandResult;
+    const unreachable = yield* send(
+      row,
+      dismissMessage({ ...row, ticketKey: row.ticket_key }),
+    ).pipe(
+      Effect.as(null),
+      Effect.catch((error) => Effect.succeed(reasonOf(error))),
+    );
+    return (
+      unreachable === null
+        ? { sent: 1, failed: [] }
+        : {
+            sent: 0,
+            failed: [{ ownerThreadId: ThreadId.make(row.owner_thread_id), reason: unreachable }],
+          }
+    ) satisfies PendingCommandResult;
+  });
+
+  /** The row it closed, or null when it was already done. */
+  const closeAsDismissed = Effect.fn("PendingItemsService.closeAsDismissed")(function* (
     id: string,
     version: number,
   ) {
     const row = yield* requireRow(id).pipe(Effect.mapError(toPendingError));
-    if (row.state !== "open") return { sent: 0, failed: [] } satisfies PendingCommandResult;
+    if (row.state !== "open") return null;
     if (row.version !== version)
       return yield* fail(
         "changed",
@@ -665,21 +687,7 @@ const make = Effect.gen(function* () {
         return { value: undefined, changed: [row.id] };
       }),
     );
-    const unreachable = yield* send(
-      row,
-      dismissMessage({ ...row, ticketKey: row.ticket_key }),
-    ).pipe(
-      Effect.as(null),
-      Effect.catch((error) => Effect.succeed(reasonOf(error))),
-    );
-    return (
-      unreachable === null
-        ? { sent: 1, failed: [] }
-        : {
-            sent: 0,
-            failed: [{ ownerThreadId: ThreadId.make(row.owner_thread_id), reason: unreachable }],
-          }
-    ) satisfies PendingCommandResult;
+    return row;
   });
 
   // A command the server received runs to the end even if the socket drops: a send
@@ -694,7 +702,7 @@ const make = Effect.gen(function* () {
       case "ask":
         return ask(command.id, command.text);
       case "dismiss":
-        return writeLock.withPermits(1)(dismissLocked(command.id, command.version));
+        return dismiss(command.id, command.version);
       case "reopen":
         return write(
           Effect.gen(function* () {

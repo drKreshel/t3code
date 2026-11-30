@@ -15,6 +15,8 @@ import {
 } from "../chat/MessagesTimeline.logic";
 
 const HASH_PREFIX = "reveal-message=";
+const MAX_REVEAL_PAGES = 20;
+const NO_ROWS: ReadonlyArray<MessagesTimelineRow> = [];
 
 export interface RevealMessageRequest {
   readonly messageId: string;
@@ -101,6 +103,11 @@ export function useRevealTimelineMessage({
       }
       if (loading) return;
       if (pagesRef.current.key !== key) pagesRef.current = { key, cursors: new Set() };
+      // The same cap as citations: a removed message must not load a whole long chat.
+      if (pagesRef.current.cursors.size >= MAX_REVEAL_PAGES) {
+        settledRef.current = key;
+        return;
+      }
       // One request per loaded page: a page that did not reach the message asks for the next.
       const page = cursor ?? "first";
       if (pagesRef.current.cursors.has(page)) return;
@@ -111,9 +118,11 @@ export function useRevealTimelineMessage({
   const key = request?.key ?? null;
   const messageId = request?.messageId ?? null;
   const loading = historyControls?.loading ?? false;
+  // Without a request, streamed rows must not schedule the effect.
+  const watchedRows = key === null ? NO_ROWS : rows;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages history and scrolls the virtual list once the requested message's row exists
   useEffect(
-    () => step(key, messageId, rows, listReady, loading, historyCursor),
-    [key, messageId, rows, listReady, loading, historyCursor],
+    () => step(key, messageId, watchedRows, listReady, loading, historyCursor),
+    [key, messageId, watchedRows, listReady, loading, historyCursor],
   );
 }
