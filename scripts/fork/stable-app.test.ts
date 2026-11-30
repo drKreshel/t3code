@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off - Runs the real bash script against SQLite files on disk.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -102,6 +103,60 @@ describe("stable app backups", () => {
     } finally {
       for (const db of connections) db.close();
     }
+  });
+
+  it("copies a sound database again when its first copy reads as malformed", () => {
+    for (const file of databases) createDatabase(file).close();
+    const failedOnce = NodePath.join(root, "failed-once");
+
+    const output = run(
+      [
+        // The restart on 2026-11-29 failed once like this on a database that later checked clean.
+        `sqlite3() { if [[ "$2" == *statev2* && "$3" == VACUUM* && ! -e ${quote(failedOnce)} ]]; then touch ${quote(failedOnce)}; echo "Error: stepping, database disk image is malformed (11)" >&2; return 1; fi; command sqlite3 "$@"; }`,
+        "cmd_backup",
+      ].join("\n"),
+      false,
+    );
+
+    expect(output).toContain("statev2.sqlite passed SQLite's integrity check; copying it again");
+    expect(output).not.toContain("Backup failed");
+    for (const file of databases) assertPayload(savedBackup(), file);
+  });
+
+  it("names a damaged database in the restart notification and installs nothing", () => {
+    for (const file of databases) {
+      const db = createDatabase(file);
+      db.exec(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200) INSERT INTO payload SELECT hex(randomblob(500)) FROM n",
+      );
+      db.close();
+    }
+    // Page 2 is the payload table's root; garbage there is what SQLite calls malformed.
+    const statev2 = NodeFS.openSync(NodePath.join(data, "statev2.sqlite"), "r+");
+    NodeFS.writeSync(statev2, Buffer.alloc(4096, 0xff), 0, 4096, 4096);
+    NodeFS.closeSync(statev2);
+
+    const output = run(
+      [
+        "T3_STABLE_DETACHED=1",
+        "RESTART_DELAY=0",
+        "latest_zip() { echo prepared.zip; }",
+        "reopen_app() { return 0; }",
+        'notify() { echo "notification: $1"; }',
+        "cmd_restart",
+      ].join("\n"),
+      false,
+    );
+
+    expect(output).toContain("statev2.sqlite failed SQLite's integrity check");
+    // The check must read the closed file; an open error is not evidence of damage.
+    expect(output).not.toContain("unable to open database file");
+    expect(output).toContain(
+      "notification: Update cancelled: a T3 Code database failed its integrity check.",
+    );
+    expect(NodeFS.existsSync(backup) ? NodeFS.readdirSync(backup) : []).not.toContainEqual(
+      expect.stringMatching(/^\d{8}-\d{6}$/),
+    );
   });
 
   it("keeps the install failure in the notification if reopening also fails", () => {
