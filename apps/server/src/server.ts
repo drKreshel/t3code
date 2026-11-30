@@ -65,6 +65,7 @@ import * as ForkBoards from "./fork/boards/BoardsService.ts";
 import * as ForkBoardUpkeep from "./fork/boards/BoardUpkeep.ts";
 import * as ForkSkills from "./fork/skills/SkillsService.ts";
 import * as ForkThreadPins from "./fork/threadPins/ThreadPinsService.ts";
+import * as ForkPendingItems from "./fork/pending/PendingItemsService.ts";
 import * as ForkBoardTemplates from "./fork/templates/BoardTemplates.ts";
 import * as ForkTicketWorkspaces from "./fork/workspaces/TicketWorkspaces.ts";
 import * as IssueService from "./issue/IssueService.ts";
@@ -749,6 +750,7 @@ const layerForkServices = ForkBoardTemplates.layer.pipe(
   Layer.provideMerge(ForkBoards.layer),
   Layer.provideMerge(ForkSkills.layer),
   Layer.provideMerge(ForkThreadPins.layer),
+  Layer.provideMerge(ForkPendingItems.layer),
 );
 
 const layerRuntimeCoreDependenciesBase = layerForkServices.pipe(

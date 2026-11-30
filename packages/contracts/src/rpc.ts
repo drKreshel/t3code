@@ -69,6 +69,11 @@ import {
 } from "./forkWorkspaces.ts";
 import { ForkThreadPinsDispatchRpc, ForkThreadPinsSubscribeRpc } from "./forkThreadPins.ts";
 import {
+  ForkPendingDispatchRpc,
+  ForkPendingSubscribeItemRpc,
+  ForkPendingSubscribeRpc,
+} from "./forkPending.ts";
+import {
   ProviderAuthCancelInput,
   ProviderAuthCompleteInput,
   ProviderAuthState,
@@ -2823,6 +2828,9 @@ export const ForkWsRpcGroup = RpcGroup.make(
   ForkSkillsSaveSettingsRpc,
   ForkThreadPinsSubscribeRpc,
   ForkThreadPinsDispatchRpc,
+  ForkPendingSubscribeRpc,
+  ForkPendingSubscribeItemRpc,
+  ForkPendingDispatchRpc,
 ).middleware(RpcScopeAuthorization);
 
 export const WsRpcGroup = CoreWsRpcGroup.merge(ForkWsRpcGroup);

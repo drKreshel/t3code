@@ -59,6 +59,7 @@ describe("board windows", () => {
     expect(module.isBoardsPathname("/boards")).toBe(true);
     expect(module.isBoardsPathname("/boards/WEB/3")).toBe(true);
     expect(module.isBoardsPathname("/boardsx")).toBe(false);
+    expect(module.isBoardsPathname("/pending")).toBe(true);
     expect(module.isBoardsPathname("/settings")).toBe(false);
   });
 });

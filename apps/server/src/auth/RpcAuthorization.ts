@@ -12,6 +12,7 @@ import {
   FORK_TEMPLATES_WS_METHODS,
   FORK_WORKSPACES_WS_METHODS,
   FORK_THREAD_PINS_WS_METHODS,
+  FORK_PENDING_WS_METHODS,
   ServerSettingsPatch,
   ProviderInstanceMutation,
   requiredScopesForServerSettingsPatch,
@@ -275,6 +276,9 @@ export const RPC_REQUIRED_SCOPES = {
   [FORK_SKILLS_WS_METHODS.saveSettings]: AuthOrchestrationOperateScope,
   [FORK_THREAD_PINS_WS_METHODS.subscribe]: AuthOrchestrationReadScope,
   [FORK_THREAD_PINS_WS_METHODS.dispatch]: AuthOrchestrationOperateScope,
+  [FORK_PENDING_WS_METHODS.subscribe]: AuthOrchestrationReadScope,
+  [FORK_PENDING_WS_METHODS.subscribeItem]: AuthOrchestrationReadScope,
+  [FORK_PENDING_WS_METHODS.dispatch]: AuthOrchestrationOperateScope,
 } as const satisfies Readonly<Record<WsRpcMethod, AuthEnvironmentScope>>;
 
 export function requiredScopeForRpcMethod(method: string): AuthEnvironmentScope {

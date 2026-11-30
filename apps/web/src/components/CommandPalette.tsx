@@ -65,6 +65,7 @@ import {
   ArrowLeftIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
+  InboxIcon,
   CheckIcon,
   ChevronRightIcon,
   CornerDownRightIcon,
@@ -1915,6 +1916,19 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  // Fork: the Pending page.
+  actionItems.push({
+    kind: "action",
+    value: "action:pending",
+    searchTerms: ["pending", "decisions", "approvals", "answers", "todo", "inbox"],
+    title: gt("Open Pending"),
+    icon: <InboxIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "pending.open",
+    run: async () => {
+      await navigate({ to: "/pending" });
+    },
+  });
 
   actionItems.push({
     kind: "action",

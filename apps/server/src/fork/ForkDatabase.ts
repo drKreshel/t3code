@@ -370,6 +370,49 @@ const MIGRATIONS: ReadonlyArray<{ readonly version: number; readonly statements:
       )`,
     ],
   },
+  {
+    // Pending items: what agents leave for the user to answer later, and each item's thread.
+    version: 21,
+    statements: [
+      `CREATE TABLE fork_pending_items (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        owner_thread_id TEXT NOT NULL,
+        ticket_key TEXT,
+        title TEXT NOT NULL,
+        title_key TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        priority TEXT NOT NULL,
+        question TEXT,
+        recommendation TEXT,
+        context TEXT,
+        options TEXT NOT NULL DEFAULT '[]',
+        links TEXT NOT NULL DEFAULT '[]',
+        state TEXT NOT NULL,
+        answer TEXT,
+        outcome TEXT,
+        source_run_id TEXT,
+        source_message_id TEXT,
+        last_message_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1
+      )`,
+      `CREATE UNIQUE INDEX fork_pending_items_open_title ON fork_pending_items(
+        COALESCE(ticket_key, 'thread:' || owner_thread_id), title_key
+      ) WHERE state = 'open'`,
+      `CREATE INDEX fork_pending_items_state ON fork_pending_items(state, updated_at)`,
+      `CREATE INDEX fork_pending_items_owner ON fork_pending_items(owner_thread_id, state)`,
+      `CREATE TABLE fork_pending_item_messages (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL REFERENCES fork_pending_items(id) ON DELETE CASCADE,
+        sender TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX fork_pending_item_messages_item ON fork_pending_item_messages(item_id, created_at)`,
+    ],
+  },
 ];
 
 export const runForkMigrations = Effect.gen(function* () {
