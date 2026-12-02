@@ -19,7 +19,12 @@ import { requireUserAskedToSettle } from "./agentSettle.ts";
 type Records = ThreadManagement.ThreadManagementService["Service"]["getProjectThreadRecords"];
 type Message = Pick<
   OrchestrationV2ConversationMessage,
-  "role" | "createdBy" | "creationSource" | "scheduledTaskId" | "senderThreadId"
+  | "role"
+  | "createdBy"
+  | "creationSource"
+  | "scheduledTaskId"
+  | "senderThreadId"
+  | "delegatedCompletion"
 >;
 
 const runId = RunId.make("run:caller:1");
@@ -30,19 +35,35 @@ const caller = {
 } as OrchestrationV2ThreadShell;
 const threadScope = {} as McpInvocationContext.McpInvocationScope;
 
-const threadsWith = (messages: ReadonlyArray<Message>) => {
+const threadsWith = (messagesByRun: ReadonlyMap<RunId, ReadonlyArray<Message>>) => {
   const getProjectThreadRecords = ((_input, _fields, filter) => {
-    expect(filter?.messageRunIds).toEqual([runId]);
-    return Effect.succeed({ messages });
+    const [requested] = filter?.messageRunIds ?? [];
+    return Effect.succeed({
+      messages: requested === undefined ? [] : (messagesByRun.get(requested) ?? []),
+    });
   }) as Records;
   return { getProjectThreadRecords };
 };
+
+const settleRuns = (messagesByRun: ReadonlyMap<RunId, ReadonlyArray<Message>>) =>
+  Effect.exit(requireUserAskedToSettle(threadScope, caller, threadsWith(messagesByRun)));
 
 const settle = (
   messages: ReadonlyArray<Message>,
   shell: OrchestrationV2ThreadShell | null = caller,
   scope = threadScope,
-) => Effect.exit(requireUserAskedToSettle(scope, shell ?? undefined, threadsWith(messages)));
+) =>
+  Effect.exit(
+    requireUserAskedToSettle(scope, shell ?? undefined, threadsWith(new Map([[runId, messages]]))),
+  );
+
+const delegatingRunId = RunId.make("run:caller:0");
+const wokenBy = (parentRunId: RunId): Message => ({
+  role: "user",
+  createdBy: "system",
+  creationSource: "server",
+  delegatedCompletion: { parentRunId, generation: 1, taskIds: [] },
+});
 
 const typed: Message = { role: "user", createdBy: "user", creationSource: "web" };
 
@@ -65,10 +86,68 @@ describe("requireUserAskedToSettle", () => {
     }),
   );
 
-  it.effect("refuses a settle in a turn a scheduled task started", () =>
+  it.effect("allows a settle in a turn a scheduled task started, whoever created the task", () =>
     Effect.gen(function* () {
-      const scheduled: Message = { ...typed, scheduledTaskId: ScheduledTaskId.make("task") };
-      expect(Exit.isFailure(yield* settle([scheduled]))).toBe(true);
+      const task = ScheduledTaskId.make("task");
+      const byUser: Message = { ...typed, scheduledTaskId: task };
+      const byAgent: Message = {
+        role: "user",
+        createdBy: "agent",
+        creationSource: "mcp",
+        scheduledTaskId: task,
+      };
+      expect(Exit.isSuccess(yield* settle([byUser]))).toBe(true);
+      expect(Exit.isSuccess(yield* settle([byAgent]))).toBe(true);
+    }),
+  );
+
+  it.effect("allows a settle in a turn woken by a sub-agent that a scheduled turn delegated", () =>
+    Effect.gen(function* () {
+      const scheduled: Message = {
+        role: "user",
+        createdBy: "agent",
+        creationSource: "mcp",
+        scheduledTaskId: ScheduledTaskId.make("task"),
+      };
+      const exit = yield* settleRuns(
+        new Map([
+          [runId, [wokenBy(delegatingRunId)]],
+          [delegatingRunId, [scheduled]],
+        ]),
+      );
+      expect(Exit.isSuccess(exit)).toBe(true);
+    }),
+  );
+
+  it.effect(
+    "refuses a settle in a turn woken by a sub-agent that another agent's turn delegated",
+    () =>
+      Effect.gen(function* () {
+        const sent: Message = {
+          role: "user",
+          createdBy: "agent",
+          creationSource: "mcp",
+          senderThreadId: ThreadId.make("other"),
+        };
+        const exit = yield* settleRuns(
+          new Map([
+            [runId, [wokenBy(delegatingRunId)]],
+            [delegatingRunId, [sent]],
+          ]),
+        );
+        expect(Exit.isFailure(exit)).toBe(true);
+      }),
+  );
+
+  it.effect("refuses a settle when delegated completions point back at each other", () =>
+    Effect.gen(function* () {
+      const exit = yield* settleRuns(
+        new Map([
+          [runId, [wokenBy(delegatingRunId)]],
+          [delegatingRunId, [wokenBy(runId)]],
+        ]),
+      );
+      expect(Exit.isFailure(exit)).toBe(true);
     }),
   );
 
