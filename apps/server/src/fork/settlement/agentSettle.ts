@@ -8,38 +8,44 @@ import * as Effect from "effect/Effect";
 import type * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import type * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 
-/** A message a person typed, not one an agent, a scheduled task or T3 Code sent. */
-function isTypedByUser(
-  message: Pick<
-    OrchestrationV2ConversationMessage,
-    | "role"
-    | "createdBy"
-    | "scheduledTaskId"
-    | "notification"
-    | "delegatedCompletion"
-    | "idleCompaction"
-  >,
-): boolean {
+type StartingMessage = Pick<
+  OrchestrationV2ConversationMessage,
+  | "role"
+  | "createdBy"
+  | "scheduledTaskId"
+  | "notification"
+  | "delegatedCompletion"
+  | "idleCompaction"
+>;
+
+/**
+ * A message a person typed, or a scheduled task's prompt. A task an agent created through
+ * `schedule_task` still runs the user's standing instruction, so its creator does not matter.
+ */
+function carriesUserInstruction(message: StartingMessage): boolean {
+  if (message.role !== "user") return false;
+  if (message.scheduledTaskId !== undefined) return true;
   return (
-    message.role === "user" &&
     message.createdBy === "user" &&
-    message.scheduledTaskId === undefined &&
     message.notification === undefined &&
     message.delegatedCompletion === undefined &&
     message.idleCompaction === undefined
   );
 }
 
+const MAX_DELEGATION_DEPTH = 8;
+
 const refusal = () =>
   new OrchestratorMcpFailure({
     code: "capability_denied",
     message:
-      "Only the user settles chats. An agent can settle a chat only in a turn that the user's own message started. Leave the chat as it is.",
+      "Only the user settles chats. An agent can settle a chat only in a turn that the user's own message or a scheduled task started, or one woken by a sub-agent such a turn delegated. Leave the chat as it is.",
   });
 
 /**
- * Agents settle a chat only when the user asked in the current turn: an agent's own judgement,
- * a scheduled run or another agent's message never settles a chat.
+ * Agents settle a chat only when the user asked in the current turn: a turn the user's own message
+ * or one of their scheduled tasks started. A turn woken by a finished sub-agent counts as the turn
+ * that delegated it. An agent's own judgement or another agent's message never settles a chat.
  */
 export const requireUserAskedToSettle = Effect.fn("fork.requireUserAskedToSettle")(function* (
   scope: McpInvocationContext.McpInvocationScope,
@@ -51,15 +57,20 @@ export const requireUserAskedToSettle = Effect.fn("fork.requireUserAskedToSettle
     if (scope.client?.senderThread !== undefined) return yield* refusal();
     return;
   }
-  const runId = caller.activeRunId;
-  if (runId === null) return yield* refusal();
-  const { messages } = yield* threads
-    .getProjectThreadRecords({ projectId: caller.projectId, threadId: caller.id }, ["messages"], {
-      messageRunIds: [runId],
-      messageRoles: ["user"],
-    })
-    .pipe(Effect.mapError(refusal));
-  if (!messages.some(isTypedByUser)) return yield* refusal();
+  let runId = caller.activeRunId;
+  for (let depth = 0; runId !== null && depth < MAX_DELEGATION_DEPTH; depth++) {
+    const { messages } = yield* threads
+      .getProjectThreadRecords({ projectId: caller.projectId, threadId: caller.id }, ["messages"], {
+        messageRunIds: [runId],
+        messageRoles: ["user"],
+      })
+      .pipe(Effect.mapError(refusal));
+    if (messages.some(carriesUserInstruction)) return;
+    runId =
+      messages.find((message) => message.delegatedCompletion !== undefined)?.delegatedCompletion
+        ?.parentRunId ?? null;
+  }
+  return yield* refusal();
 });
 
 /**
