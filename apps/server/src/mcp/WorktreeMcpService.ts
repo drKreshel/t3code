@@ -586,18 +586,19 @@ const make = Effect.gen(function* () {
           .pipe(Effect.ignoreCause({ log: true }), Effect.forkDetach);
 
         let setupScript: WorktreeMcpSetupScriptStatus = { status: "skipped" };
-        // An attached checkout was set up by whoever created it. The saved setup script is the
-        // project's code too: below Full access it waits for a person.
+        // An attached checkout was set up by whoever created it.
         const wantsSetupScript = input.runSetupScript ?? plan.kind === "create";
-        const setupWaitsForFullAccess =
-          wantsSetupScript && (yield* projectCommandsNow) === "agent-below-full-access";
-        if (wantsSetupScript && !setupWaitsForFullAccess) {
+        const setupPermission = wantsSetupScript ? yield* projectCommandsNow : null;
+        if (setupPermission === "permitted") {
           setupScript = yield* setupScriptRunner
             .runForThread({
               threadId: targetThreadId,
               projectId: projection.thread.projectId,
               projectCwd,
               worktreePath: checkoutPath,
+              canWriteCommand: projectCommandsNow.pipe(
+                Effect.map((policy) => policy === "permitted"),
+              ),
               project: {
                 id: project.id,
                 workspaceRoot: project.workspaceRoot,
@@ -641,7 +642,7 @@ const make = Effect.gen(function* () {
                 ? `Handoff recorded for thread '${targetThreadId}'. Any live provider session in that thread was detached, and the queued continuation will resume it in the target checkout.${previousCheckoutNote}`
                 : `Handoff recorded for thread '${targetThreadId}'. Any live provider session in that thread was detached; it will use the target checkout when it next receives a message.${previousCheckoutNote}`
           }${
-            setupWaitsForFullAccess
+            setupPermission === "agent-below-full-access"
               ? " Project setup scripts do not run for a handoff from a thread below Full access."
               : ""
           }`,

@@ -24,6 +24,16 @@ export interface RevealMessageRequest {
   readonly key: string;
 }
 
+const hasRevealHash = (href: string) => href.includes(`#${HASH_PREFIX}`);
+
+/** Location selectors that change only on a reveal link, so other navigation does not re-render the chat. */
+export const selectRevealMessageHref = (location: { readonly href: string }) =>
+  hasRevealHash(location.href) ? location.href : null;
+export const selectRevealMessageKey = (location: {
+  readonly href: string;
+  readonly state: { readonly __TSR_key?: string | undefined };
+}) => (hasRevealHash(location.href) ? (location.state.__TSR_key ?? null) : null);
+
 /** Base64url keeps router hash normalization away from the id's characters. */
 export const revealMessageHash = (messageId: string) =>
   `${HASH_PREFIX}${Base64Url.encode(messageId)}`;

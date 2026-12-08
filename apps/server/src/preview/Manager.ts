@@ -35,6 +35,7 @@ export class PreviewManager extends Context.Service<
     readonly open: (
       input: PreviewOpenInput & {
         readonly automationOwner?: string;
+        readonly openerTabId?: string;
         /** Runs before the `opened` event publishes, so subscribers find state keyed by the tab. */
         readonly beforePublish?: (snapshot: PreviewSessionSnapshot) => void;
       },
@@ -212,6 +213,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
           : {}),
         ...(input.reveal === undefined ? {} : { reveal: input.reveal }),
         ...(input.audioMuted === undefined ? {} : { audioMuted: input.audioMuted }),
+        ...(input.openerTabId === undefined ? {} : { openerTabId: input.openerTabId }),
         updatedAt,
       };
       yield* SynchronizedRef.modifyEffect(stateRef, (state) =>
@@ -272,6 +274,8 @@ export const make = Effect.gen(function* PreviewManagerMake() {
                 ...(input.navStatus.download === undefined
                   ? {}
                   : { download: input.navStatus.download }),
+                canGoBack: input.canGoBack,
+                canGoForward: input.canGoForward,
               }
             : {
                 type: "navigated",

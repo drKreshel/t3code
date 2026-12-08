@@ -646,3 +646,10 @@ export function resolveTicketStatusIndicator(
   }
   return highest;
 }
+
+/** `previous` in a board navigation can be another page's search; keep only a board's own view. */
+export function boardSearchFrom<T extends { readonly view?: unknown }>(
+  previous: T,
+): Omit<T, "view"> & { view: "kanban" | undefined } {
+  return { ...previous, view: previous.view === "kanban" ? "kanban" : undefined };
+}

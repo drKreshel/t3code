@@ -15,6 +15,7 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import {
+  boardSearchFrom,
   DEFAULT_TICKET_SORT,
   resolveTicketStatusIndicator,
   subTicketProgress,
@@ -75,7 +76,7 @@ export function BoardTable({
       to: "/boards/$boardKey",
       params: { boardKey: board.key },
       search: (previous) => {
-        const { ticket: _ticket, ...rest } = previous;
+        const { ticket: _ticket, ...rest } = boardSearchFrom(previous);
         return ticketNumber === undefined ? rest : { ...rest, ticket: ticketNumber };
       },
     });
@@ -264,7 +265,7 @@ function TicketRow({
           <Link
             to="/boards/$boardKey"
             params={{ boardKey: board.key }}
-            search={(previous) => ({ ...previous, ticket: ticket.number })}
+            search={(previous) => ({ ...boardSearchFrom(previous), ticket: ticket.number })}
             className="flex min-w-0 items-center gap-2 rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <span className="shrink-0 font-mono text-muted-foreground">{view.label}</span>

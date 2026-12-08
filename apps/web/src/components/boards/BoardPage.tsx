@@ -45,6 +45,7 @@ import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import {
+  boardSearchFrom,
   type BoardQuerySearch,
   positionBetween,
   resolveTicketStatusIndicator,
@@ -159,7 +160,7 @@ function BoardView({
       to: "/boards/$boardKey",
       params: { boardKey: board.key },
       search: (previous) => ({
-        view: previous.view,
+        view: boardSearchFrom(previous).view,
         ticket: previous.ticket,
         ...viewQuerySearch(next),
         saved: savedViewId,

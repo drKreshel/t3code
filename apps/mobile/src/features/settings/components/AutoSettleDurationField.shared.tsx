@@ -23,11 +23,11 @@ export function AutoSettleDaysField(props: AutoSettleDaysFieldProps) {
   const unitOptions = AUTO_SETTLE_DURATION_UNITS.map((unit) => ({
     value: unit,
     label: {
-      minutes: gt("Min", { $context: "abbreviation for minutes, duration unit" }),
-      hours: gt("Hours"),
-      days: gt("Days"),
+      minutes: gt({ context: "abbreviation for minutes, duration unit" })`Min`,
+      hours: gt`Hours`,
+      days: gt`Days`,
     }[unit],
-    accessibilityLabel: { minutes: gt("Minutes"), hours: gt("Hours"), days: gt("Days") }[unit],
+    accessibilityLabel: { minutes: gt`Minutes`, hours: gt`Hours`, days: gt`Days` }[unit],
   }));
   const [unit, setUnit] = useState<AutoSettleDurationUnit>(() =>
     preferredAutoSettleDurationUnit(props.value),
@@ -57,7 +57,7 @@ export function AutoSettleDaysField(props: AutoSettleDaysFieldProps) {
           commit(displayValue, unit);
           setDraft(null);
         }}
-        accessibilityLabel={gt("Inactivity before auto-settle")}
+        accessibilityLabel={gt`Inactivity before auto-settle`}
         editable={!props.disabled}
       />
       <SegmentedControl

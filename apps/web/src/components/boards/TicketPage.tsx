@@ -53,6 +53,7 @@ import { SubTicketProgressMeter } from "./SubTicketProgressMeter";
 import { TicketPins } from "./TicketPins";
 import { isBoardWindow, openInMainWindow } from "../../boardWindow";
 import {
+  boardSearchFrom,
   boardTagCounts,
   describeTicketEvent,
   subTicketProgress,
@@ -933,7 +934,7 @@ function TicketNumberProperty({
       void navigate({
         to: "/boards/$boardKey",
         params: { boardKey: board.key },
-        search: (previous) => ({ ...previous, ticket: number }),
+        search: (previous) => ({ ...boardSearchFrom(previous), ticket: number }),
         replace: true,
       });
       return;
@@ -1000,7 +1001,7 @@ function LinkedTicketItem({
           className="min-w-0 truncate hover:underline"
           to="/boards/$boardKey"
           params={{ boardKey: view.board.key }}
-          search={(previous) => ({ ...previous, ticket: view.ticket.number })}
+          search={(previous) => ({ ...boardSearchFrom(previous), ticket: view.ticket.number })}
         >
           {linkContent}
         </Link>

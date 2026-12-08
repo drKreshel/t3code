@@ -22,10 +22,8 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { BoardsPageFrame } from "../boards/BoardsPageFrame";
 import { ProjectFavicon } from "../ProjectFavicon";
-import {
-  ScheduledTaskEditorDialog,
-  ScheduledRelativeLabel,
-} from "../settings/ScheduledTasksSettings";
+import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
+import { ScheduledTaskEditorDialog } from "../settings/ScheduledTasksSettings";
 import { scheduleLabel } from "../settings/scheduledTasksSettings.logic";
 import { SettingsScopeProvider } from "../settings/SettingsScopeContext";
 import { Badge } from "../ui/badge";
