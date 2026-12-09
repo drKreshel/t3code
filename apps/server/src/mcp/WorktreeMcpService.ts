@@ -418,7 +418,12 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const checkout =
           plan.kind === "attach"
-            ? { ...plan.checkout, taskFolder: null, startedFromOrigin: false }
+            ? {
+                ...plan.checkout,
+                taskFolder: null,
+                startedFromOrigin: false,
+                leftOutDetail: undefined,
+              }
             : yield* restore(
                 Effect.suspend(
                   (): Effect.Effect<
@@ -428,6 +433,8 @@ const make = Effect.gen(function* () {
                       readonly refName: string;
                       readonly taskFolder: string | null;
                       readonly startedFromOrigin: boolean;
+                      // Set when a repository the project only contains could not get its worktree.
+                      readonly leftOutDetail: string | undefined;
                     },
                     GitCommandError | TaskFolderError
                   > =>
@@ -447,6 +454,7 @@ const make = Effect.gen(function* () {
                               refName: worktree.refName,
                               taskFolder: null,
                               startedFromOrigin: plan.startedFromOrigin,
+                              leftOutDetail: undefined,
                             })),
                           )
                       : taskFolders
@@ -471,6 +479,9 @@ const make = Effect.gen(function* () {
                               startedFromOrigin:
                                 !created.laidOutByProject &&
                                 (plan.startedFromOrigin || created.repositoriesStartedFromOrigin),
+                              leftOutDetail: TaskFolders.leftOutRepositoriesDetail(
+                                created.skippedRepositories,
+                              ),
                             })),
                           ),
                 ).pipe(asOperationFailed("Unable to create the worktree")),
@@ -645,7 +656,7 @@ const make = Effect.gen(function* () {
             setupPermission === "agent-below-full-access"
               ? " Project setup scripts do not run for a handoff from a thread below Full access."
               : ""
-          }`,
+          }${checkout.leftOutDetail === undefined ? "" : ` ${checkout.leftOutDetail}`}`,
         };
         return result;
       }),
@@ -686,12 +697,26 @@ const make = Effect.gen(function* () {
       const project = yield* loadProject(targetThreadId, projection.thread.projectId);
 
       const defaultStartFromOrigin = yield* readDefaultStartFromOrigin(project.id);
+      const { worktreePath, branch: recordedBranch } = projection.thread;
+      // The record follows HEAD only while a client watches it or at turn end; ask Git instead.
+      const checkedOutBranch =
+        worktreePath === null
+          ? null
+          : yield* gitWorkflow.currentBranch(worktreePath).pipe(Effect.orElseSucceed(() => null));
+      if (
+        worktreePath !== null &&
+        checkedOutBranch !== null &&
+        checkedOutBranch !== recordedBranch
+      ) {
+        // Publishing the branch lets WorktreeBranchSync update every thread on this worktree.
+        yield* vcsStatusBroadcaster.refreshAfterCheckout(worktreePath);
+      }
 
       const result: WorktreeMcpStatusResult = {
         threadId: targetThreadId,
-        attached: projection.thread.worktreePath !== null,
-        worktreePath: projection.thread.worktreePath,
-        branch: projection.thread.branch,
+        attached: worktreePath !== null,
+        worktreePath,
+        branch: checkedOutBranch ?? recordedBranch,
         projectWorkspaceRoot: project.workspaceRoot,
         defaultStartFromOrigin,
       };

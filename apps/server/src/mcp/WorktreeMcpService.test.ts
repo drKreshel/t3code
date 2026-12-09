@@ -271,6 +271,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
   const invalidateLocalStatus = vi.fn((_: string) => Effect.void);
   const listWorktreePaths = vi.fn((_: string) => Effect.succeed([workspaceRoot, existingWorktree]));
   const refreshStatus = vi.fn((_: string) => Effect.die("refreshStatus stub"));
+  const refreshAfterCheckout = vi.fn((_: string) => Effect.void);
   const runForThread = vi.fn((input: { readonly worktreePath: string }) => {
     switch (options.setupScript ?? "started") {
       case "no-script":
@@ -342,6 +343,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
         }),
         Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
           refreshStatus,
+          refreshAfterCheckout,
         } satisfies Partial<VcsStatusBroadcaster.VcsStatusBroadcaster["Service"]>),
         NodeServices.layer,
         NodeCrypto.layer,
@@ -368,6 +370,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     targetThreadId,
     listRefs,
     dispatch,
+    refreshAfterCheckout,
     fetchWorktreeBaseCommit,
     createWorktree,
     removeWorktree,
@@ -755,6 +758,7 @@ describe("t3_worktree_status", () => {
     const harness = makeHarness({
       targetThreadId: otherThreadId,
       thread: { worktreePath: existingWorktree, branch: "feature/existing" },
+      git: { currentBranch: () => Effect.succeed("feature/switched") },
     });
     return Effect.gen(function* () {
       const result = yield* runStatus(harness, { threadId: otherThreadId });
@@ -762,7 +766,9 @@ describe("t3_worktree_status", () => {
         threadId: otherThreadId,
         attached: true,
         worktreePath: existingWorktree,
+        branch: "feature/switched",
       });
+      expect(harness.refreshAfterCheckout).toHaveBeenCalledWith(existingWorktree);
     });
   });
 
@@ -789,4 +795,20 @@ describe("t3_worktree_status", () => {
       expect(Exit.isFailure(yield* Effect.exit(decodeHandoffInput({ branch: "   " })))).toBe(true);
     }),
   );
+});
+
+describe("t3_worktree_status", () => {
+  // regression: #51676 status returned the recorded branch after the agent switched it in the shell
+  it.effect("reports the branch Git has checked out in the thread's worktree", () => {
+    const harness = makeHarness({
+      thread: { branch: "feature/start", worktreePath: "/worktrees/project/feature/start" },
+      currentBranch: "feature/switched",
+      git: { currentBranch: () => Effect.succeed("feature/switched") },
+    });
+    return Effect.gen(function* () {
+      const result = yield* runStatus(harness);
+      expect(result.branch).toBe("feature/switched");
+      expect(harness.refreshAfterCheckout).toHaveBeenCalledWith("/worktrees/project/feature/start");
+    });
+  });
 });

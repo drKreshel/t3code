@@ -35,7 +35,11 @@ import { usePrimaryEnvironmentId } from "../state/environments";
 import { reviewEnvironment } from "../state/review";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 
-export function usePullRequestPreviewTarget(environmentId: EnvironmentId | null, url: string) {
+export function usePullRequestPreviewTarget(
+  environmentId: EnvironmentId | null,
+  url: string,
+  projectId: ProjectId | undefined,
+) {
   const projects = useProjects();
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   return resolvePullRequestPreviewTarget({
@@ -43,6 +47,7 @@ export function usePullRequestPreviewTarget(environmentId: EnvironmentId | null,
     projects,
     pullRequestsEnabled: serverConfig !== null,
     url,
+    projectId,
   });
 }
 

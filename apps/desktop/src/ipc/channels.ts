@@ -13,6 +13,8 @@ export const PROBE_REMOTE_EDITORS_CHANNEL = "desktop:probe-remote-editors";
 export const MENU_ACTION_CHANNEL = "desktop:menu-action";
 export const PASTE_AS_TEXT_CHANNEL = "desktop:paste-as-text";
 export const REVEAL_WINDOW_CHANNEL = "desktop:reveal-window";
+export const ALLOW_THREAD_POPOUT_CHANNEL = "desktop:allow-thread-popout";
+export const REVEAL_THREAD_POPOUT_CHANNEL = "desktop:reveal-thread-popout";
 export const SNAP_SHOT_EVENT_CHANNEL = "desktop:snap-shot-event";
 export const WEB_LINK_OPEN_CHANNEL = "desktop:web-link-open";
 export const WEB_LINK_READY_CHANNEL = "desktop:web-link-ready";
@@ -164,3 +166,5 @@ export const OPEN_IN_MAIN_WINDOW_CHANNEL = "desktop:open-in-main-window";
 export const MAIN_WINDOW_NAVIGATE_CHANNEL = "desktop:main-window-navigate";
 /** Passed to a board window's preload, which reports the window's role to the app. */
 export const BOARD_WINDOW_ARGUMENT = "--t3-board-window";
+export const IS_CUSTOM_FRONTEND_CHANNEL = "desktop:is-custom-frontend";
+export const RESTORE_BUNDLED_FRONTEND_CHANNEL = "desktop:restore-bundled-frontend";
