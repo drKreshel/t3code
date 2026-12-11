@@ -6,6 +6,7 @@ import {
   type WebhookFilterDraft,
 } from "@t3tools/client-runtime/scheduled-task-webhook";
 import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
+import { describeCron } from "@t3tools/shared/cronDescription";
 import {
   isWebhookDedupeTemplate,
   type ScheduledTask,
@@ -18,8 +19,12 @@ import type { MessageResolver } from "../../i18n/messages.ts";
 
 /** apps/mobile's scheduledTaskDraft ScheduleDraft: every mode's fields, so switching modes keeps them. */
 export type ScheduleDraft = {
-  readonly mode: "fixed_time" | "once" | "interval" | "webhook";
+  /** Cron is edited on web, desktop and apps/mobile; here a cron task is shown and saved as is. */
+  readonly mode: "fixed_time" | "once" | "interval" | "webhook" | "cron";
   readonly timeOfDay: string;
+  readonly cronExpression: string;
+  /** The task's own IANA zone; empty uses the environment's. */
+  readonly timezone: string;
   /** ISO time for a one-time run. Empty until the user picks the "Once" mode. */
   readonly runAt: string;
   readonly weekdays: ReadonlyArray<number>;
@@ -37,6 +42,8 @@ export type ScheduleDraft = {
 export const DEFAULT_SCHEDULE: ScheduleDraft = {
   mode: "fixed_time",
   timeOfDay: "09:00",
+  cronExpression: "",
+  timezone: "",
   runAt: "",
   weekdays: [1, 2, 3, 4, 5],
   intervalMinutes: "15",
@@ -58,6 +65,14 @@ export function scheduleDraftForTask(task: Pick<ScheduledTask, "schedule">): Sch
         weekdays: task.schedule.weekdays?.length
           ? [...new Set(task.schedule.weekdays)].sort((a, b) => a - b)
           : [0, 1, 2, 3, 4, 5, 6],
+        timezone: task.schedule.timezone ?? "",
+      };
+    case "cron":
+      return {
+        ...DEFAULT_SCHEDULE,
+        mode: "cron",
+        cronExpression: task.schedule.expression,
+        timezone: task.schedule.timezone ?? "",
       };
     case "once":
       return { ...DEFAULT_SCHEDULE, mode: "once", runAt: task.schedule.runAt };
@@ -139,6 +154,11 @@ export function scheduleFromDraft(draft: ScheduleDraft): ScheduledTaskUpsertSche
         : {}),
     };
   }
+  const zone = draft.timezone.trim() ? { timezone: draft.timezone.trim() } : {};
+  if (draft.mode === "cron") {
+    const expression = draft.cronExpression.trim();
+    return expression ? { type: "cron", expression, ...zone } : null;
+  }
   if (draft.mode === "once") {
     const runAt = new Date(draft.runAt);
     return Number.isNaN(runAt.getTime()) ? null : { type: "once", runAt: runAt.toISOString() };
@@ -160,6 +180,7 @@ export function scheduleFromDraft(draft: ScheduleDraft): ScheduledTaskUpsertSche
     type: "fixed_time",
     timeOfDay: draft.timeOfDay,
     ...(weekdays.length === 7 ? {} : { weekdays }),
+    ...zone,
   };
 }
 
@@ -238,6 +259,11 @@ export function describeSchedule(
   }
   if (task.schedule.type === "interval")
     return formatScheduledTaskInterval(task.schedule.everyMs, resolve);
+  if (task.schedule.type === "cron")
+    return (
+      describeCron(task.schedule.expression) ??
+      resolve(msg`Cron ${{ expression: task.schedule.expression }}`)
+    );
   const days = task.schedule.weekdays?.length
     ? repeatLabel(task.schedule.weekdays, resolve, locale)
     : resolve(msg("Every day"));

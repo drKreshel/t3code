@@ -121,6 +121,19 @@ const trackFrameSession = (
   }
 };
 
+/**
+ * A worker has no frame to wait on, and target bookkeeping never waits on one. Playwright sets up
+ * every worker a page starts, and once a screenshot has taken Chromium's capture wake lock, each
+ * focus hold takes it again, so holding focus for these kept the display awake beside idle pages.
+ */
+const mayWaitOnFrame = (
+  frameSessions: ReadonlyMap<string, string>,
+  method: string,
+  sessionId: string | undefined,
+) =>
+  !method.startsWith("Target.") &&
+  (sessionId === undefined || [...frameSessions.values()].includes(sessionId));
+
 const watchFrameDetach =
   (tab: {
     readonly frameSessions: Map<string, string>;
@@ -765,7 +778,11 @@ export const make = Effect.gen(function* () {
                     throw cause;
                   },
                 )
-              : trackFocus(tab, method, params, () => holdFocus(tab, owner, sessionId, forward));
+              : trackFocus(tab, method, params, () =>
+                  mayWaitOnFrame(tab.frameSessions, method, sessionId)
+                    ? holdFocus(tab, owner, sessionId, forward)
+                    : forward(),
+                );
         },
         sessionDetached: (owner) => {
           detachedOwners.add(owner);

@@ -108,7 +108,11 @@ function ProjectIconPickerBody({
   );
   const [emoji, setEmoji] = useState(current?.kind === "emoji" ? current.emoji : "💻");
   const [query, setQuery] = useState("");
-  const [customEmoji, setCustomEmoji] = useState("");
+  const [customEmoji, setCustomEmoji] = useState(
+    current?.kind === "emoji" && !PROJECT_EMOJIS.some((option) => option.emoji === current.emoji)
+      ? current.emoji
+      : "",
+  );
   const [imageDataUrl, setImageDataUrl] = useState(
     current?.kind === "image" ? current.dataUrl : "",
   );
@@ -116,13 +120,28 @@ function ProjectIconPickerBody({
   const [readingImage, setReadingImage] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
-  const icons = filterProjectIconNames(query);
+  const savedIcon = current?.kind === "lucide" ? current.name : null;
+  const matches = filterProjectIconNames(query);
+  const pinnedIcons = query.trim()
+    ? []
+    : [...new Set([iconName, savedIcon])].filter(
+        (name): name is string => name !== null && !matches.includes(name),
+      );
+  const icons = [...pinnedIcons, ...matches];
   const selectedColorClassName = projectIconColorClassName(color);
   const monogram = letters.normalize("NFKC").trim().toUpperCase();
   const validMonogram = isValidProjectMonogram(monogram);
+  const customEmojiEntered = customEmoji.trim() !== "";
+  const invalidCustomEmoji = customEmojiEntered && firstEmoji(customEmoji) === null;
+  const emojiChosen = customEmojiEntered
+    ? !invalidCustomEmoji
+    : PROJECT_EMOJIS.some((option) => option.emoji === emoji);
+  const canSave =
+    (mode !== "monogram" || validMonogram) &&
+    (mode !== "emoji" || emojiChosen) &&
+    (mode !== "image" || (imageDataUrl.length > 0 && !readingImage));
   const save = () => {
-    if (mode === "monogram" && !validMonogram) return;
-    if (mode === "image" && imageDataUrl.length === 0) return;
+    if (!canSave) return;
     onSelect(
       mode === "image"
         ? { kind: "image", dataUrl: imageDataUrl }
@@ -354,7 +373,10 @@ function ProjectIconPickerBody({
                       "flex aspect-square items-center justify-center rounded-md border border-transparent text-xl outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       emoji === option.emoji && "border-border bg-accent",
                     )}
-                    onClick={() => setEmoji(option.emoji)}
+                    onClick={() => {
+                      setEmoji(option.emoji);
+                      setCustomEmoji("");
+                    }}
                   >
                     {option.emoji}
                   </button>
@@ -369,6 +391,7 @@ function ProjectIconPickerBody({
                 value={customEmoji}
                 aria-label={gt`Custom emoji`}
                 placeholder={gt`Paste an emoji`}
+                aria-invalid={invalidCustomEmoji}
                 onChange={(event) => {
                   const value = event.currentTarget.value;
                   setCustomEmoji(value);
@@ -384,13 +407,7 @@ function ProjectIconPickerBody({
         <Button variant="outline" onClick={onClose}>
           <T>Cancel</T>
         </Button>
-        <Button
-          onClick={save}
-          disabled={
-            (mode === "monogram" && !validMonogram) ||
-            (mode === "image" && (imageDataUrl.length === 0 || readingImage))
-          }
-        >
+        <Button onClick={save} disabled={!canSave}>
           <T>Save icon</T>
         </Button>
       </DialogFooter>

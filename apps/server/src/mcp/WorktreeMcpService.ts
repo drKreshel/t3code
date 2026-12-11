@@ -92,6 +92,17 @@ const asOperationFailed = (prefix: string) =>
     failure("operation_failed", `${prefix}: ${errorMessage(error)}`),
   );
 
+// The repository's hooks are its own code: below Full access, Git starts none of them.
+const withRepositoryHooksFor = (projectCommands: Effect.Effect<TaskFolders.ProjectCommands>) =>
+  Effect.provideServiceEffect(
+    GitVcsDriver.RepositoryHooks,
+    projectCommands.pipe(
+      Effect.map((policy): GitVcsDriver.RepositoryHooksPolicy =>
+        policy === "permitted" ? { _tag: "all" } : { _tag: "none" },
+      ),
+    ),
+  );
+
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -192,7 +203,9 @@ const make = Effect.gen(function* () {
     projectIsRepository: boolean,
     currentBranch: string | null,
     input: WorktreeMcpHandoffInput,
+    projectCommandsNow: Effect.Effect<TaskFolders.ProjectCommands>,
   ) {
+    const withRepositoryHooksNow = withRepositoryHooksFor(projectCommandsNow);
     const branch = input.branch;
     if (branch === undefined) {
       return yield* failure(
@@ -251,7 +264,10 @@ const make = Effect.gen(function* () {
     if (startFromOrigin && projectIsRepository) {
       const resolvedRemoteBase = yield* gitWorkflow
         .fetchWorktreeBaseCommit({ cwd: projectCwd, refName: baseRef })
-        .pipe(asOperationFailed(`Unable to fetch the remote base of '${baseRef}'`));
+        .pipe(
+          withRepositoryHooksNow,
+          asOperationFailed(`Unable to fetch the remote base of '${baseRef}'`),
+        );
       if (resolvedRemoteBase !== null) {
         worktreeBaseRef = resolvedRemoteBase.commitSha;
         baseRefName = `refs/remotes/${resolvedRemoteBase.remoteRefName}`;
@@ -378,6 +394,7 @@ const make = Effect.gen(function* () {
       // A thread that cannot be read might be below Full access.
       Effect.orElseSucceed((): TaskFolders.ProjectCommands => "agent-below-full-access"),
     );
+    const withRepositoryHooksNow = withRepositoryHooksFor(projectCommandsNow);
 
     // A project that tracks repositories moves into a task folder: its own folder, which need
     // not be a repository, and a worktree of each tracked one. Attaching still needs a repository.
@@ -409,6 +426,7 @@ const make = Effect.gen(function* () {
             projectIsRepository,
             localStatus.refName,
             input,
+            projectCommandsNow,
           );
 
     const ids = yield* handoffIds(scope);
@@ -484,7 +502,7 @@ const make = Effect.gen(function* () {
                               ),
                             })),
                           ),
-                ).pipe(asOperationFailed("Unable to create the worktree")),
+                ).pipe(withRepositoryHooksNow, asOperationFailed("Unable to create the worktree")),
               );
         const checkoutPath = checkout.path;
         const worktreePath = checkout.worktreePath;
@@ -522,7 +540,7 @@ const make = Effect.gen(function* () {
                   projectCommands: projectCommandsNow,
                   deleteBranch: checkout.refName,
                 }),
-        ).pipe(Effect.ignoreCause({ log: true }));
+        ).pipe(withRepositoryHooksNow, Effect.ignoreCause({ log: true }));
 
         const recheckAndBind = Effect.gen(function* () {
           // A concurrent UI binding may have landed during git work; do not orphan a second worktree.
