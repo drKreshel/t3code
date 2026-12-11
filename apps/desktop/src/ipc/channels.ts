@@ -168,3 +168,4 @@ export const MAIN_WINDOW_NAVIGATE_CHANNEL = "desktop:main-window-navigate";
 export const BOARD_WINDOW_ARGUMENT = "--t3-board-window";
 export const IS_CUSTOM_FRONTEND_CHANNEL = "desktop:is-custom-frontend";
 export const RESTORE_BUNDLED_FRONTEND_CHANNEL = "desktop:restore-bundled-frontend";
+export const CHOOSE_CUSTOM_FRONTEND_CHANNEL = "desktop:choose-custom-frontend";
