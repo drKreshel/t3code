@@ -133,7 +133,7 @@ const make = Effect.gen(function* () {
     );
     const thread = yield* requireThread(input.threadId);
     const project = yield* pullRequests
-      .addressedProject(thread.projectId)
+      .addressedProject(thread.projectId, input.target)
       .pipe(Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })));
     const target = yield* resolveTarget(input.target, project);
     const visibleLinks = threadPullRequestsOf(thread).filter(

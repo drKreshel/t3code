@@ -271,6 +271,7 @@ export class PullRequestService extends Context.Service<
     /** The project as `servesProject` sees it: identity resolved, its forge refined. */
     readonly addressedProject: (
       projectId: ProjectId,
+      target?: { readonly host?: string | undefined; readonly repository?: string | undefined },
     ) => Effect.Effect<OrchestrationProjectShell | undefined, PullRequestError>;
     readonly threadComments: (
       input: PullRequestThreadCommentsInput,
@@ -1423,17 +1424,30 @@ export const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => true),
     );
 
-  const addressedProject: PullRequestService["Service"]["addressedProject"] = (projectId) =>
+  const withRefinedProvider = (candidate: SupportedProject): OrchestrationProjectShell => {
+    const identity = candidate.project.repositoryIdentity;
+    return identity == null || identity.provider === candidate.kind
+      ? candidate.project
+      : { ...candidate.project, repositoryIdentity: { ...identity, provider: candidate.kind } };
+  };
+
+  const addressedProject: PullRequestService["Service"]["addressedProject"] = (projectId, target) =>
     listWorkspaceProjects({ projectId }).pipe(
       Effect.map(({ projects, supported }) => {
         const root = projects.find((project) => project.id === projectId);
         // One of several tracked repositories is no default for a pull request named by number.
         const own = supported.find((candidate) => candidate.project === root);
-        if (own === undefined) return root;
-        const identity = own.project.repositoryIdentity;
-        return identity == null || identity.provider === own.kind
-          ? own.project
-          : { ...own.project, repositoryIdentity: { ...identity, provider: own.kind } };
+        const repository = target?.repository?.trim().toLowerCase();
+        if (repository !== undefined && repository.length > 0) {
+          const host = target?.host?.trim().toLowerCase();
+          const matching = supported.filter(
+            (candidate) =>
+              candidate.repository.toLowerCase() === repository &&
+              (host === undefined || candidate.host === host),
+          );
+          if (matching.length === 1) return withRefinedProvider(matching[0]!);
+        }
+        return own === undefined ? root : withRefinedProvider(own);
       }),
     );
 

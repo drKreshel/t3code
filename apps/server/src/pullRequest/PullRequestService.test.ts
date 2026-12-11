@@ -356,6 +356,12 @@ it.effect(
       assert.deepStrictEqual(detailCwds, ["/ws/api"]);
       // A pull request named by number alone has no one repository to default to.
       assert.notExists((yield* service.addressedProject("p1" as ProjectId))?.repositoryIdentity);
+      // Naming one of its tracked repositories resolves that repository's host and checkout.
+      const addressedApi = yield* service.addressedProject("p1" as ProjectId, {
+        repository: "acme/api",
+      });
+      assert.strictEqual(addressedApi?.workspaceRoot, "/ws/api");
+      assert.strictEqual(addressedApi?.repositoryIdentity?.canonicalKey, "github.com/acme/api");
     }),
 );
 

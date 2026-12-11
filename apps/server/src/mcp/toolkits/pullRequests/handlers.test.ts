@@ -803,6 +803,78 @@ describe("source control tools", () => {
     }),
   );
 
+  it.effect("reads and updates PRs by host or url when the project has no recognised remote", () =>
+    Effect.gen(function* () {
+      const asked: Array<PullRequestRef> = [];
+      const updated: Array<PullRequestRef> = [];
+      const harness = yield* makeHarness({
+        project: makeProject(null),
+        thread: {
+          ...makeThread([makeLink(7, { source: "created", headBranch: "tools" })]),
+          branch: "tools",
+        },
+        pullRequests: {
+          detail: (ref) => Effect.sync(() => asked.push(ref)).pipe(Effect.as(detail)),
+          activity: () => Effect.succeed(activity),
+          update: (input) => Effect.sync(() => void updated.push(input)),
+        },
+      });
+
+      const missingHost = yield* harness
+        .call("pull_request_read", { repository: "acme/api", number: 9 })
+        .pipe(Effect.flip);
+      expect(missingHost._tag).toBe("PullRequestHostRequiredError");
+
+      const byHost = yield* harness.call("pull_request_read", {
+        host: "github.com",
+        repository: "acme/api",
+        number: 9,
+      });
+      expect(byHost).toMatchObject({
+        host: "github.com",
+        repository: "acme/api",
+        number: 9,
+        url: "https://github.com/acme/api/pull/9",
+      });
+
+      const byUrl = yield* harness.call("pull_request_read", {
+        url: "https://github.com/acme/web/pull/15",
+      });
+      expect(byUrl).toMatchObject({
+        host: "github.com",
+        repository: "acme/web",
+        number: 15,
+        url: "https://github.com/acme/web/pull/15",
+      });
+
+      const incomplete = yield* harness
+        .call("pull_request_read", { repository: "acme/api" })
+        .pipe(Effect.flip);
+      expect(incomplete._tag).toBe("PullRequestTargetIncompleteError");
+
+      yield* harness.call("pull_request_update", {
+        host: "github.com",
+        repository: "acme/api",
+        number: 9,
+        title: "Retitled",
+      });
+      expect(updated).toMatchObject([{ host: "github.com", repository: "acme/api", number: 9 }]);
+
+      // Falling back to the thread's own opened PR preserves its url and host.
+      const own = yield* harness.call("pull_request_read", {});
+      expect(own).toMatchObject({
+        host: "github.com",
+        repository: "t3tools/t3code",
+        number: 7,
+      });
+      expect(asked).toMatchObject([
+        { host: "github.com", repository: "acme/api", number: 9 },
+        { host: "github.com", repository: "acme/web", number: 15 },
+        { host: "github.com", repository: "t3tools/t3code", number: 7 },
+      ]);
+    }),
+  );
+
   it.effect("pages a long conversation and the PR list through the cursors they return", () =>
     Effect.gen(function* () {
       const comment = (body: string) =>

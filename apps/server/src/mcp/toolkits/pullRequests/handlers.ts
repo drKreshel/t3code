@@ -425,9 +425,10 @@ const make = Effect.gen(function* () {
       | typeof PullRequestLinkFailedError
       | typeof PullRequestUnlinkFailedError
       | typeof PullRequestForgeError,
+    target?: { readonly host?: string | undefined; readonly repository?: string | undefined },
   ) =>
     pullRequests
-      .addressedProject(thread.projectId)
+      .addressedProject(thread.projectId, target)
       .pipe(Effect.mapError((cause) => new Failure({ cause })));
 
   // A multi-repository project's folder is usually not a repository itself, so the PR opens from
@@ -513,16 +514,31 @@ const make = Effect.gen(function* () {
             .pipe(Effect.mapError((cause) => new PullRequestListFailedError({ cause })));
     // A pull request named by host and repository builds its URL through the project that holds
     // it, which need not be the caller's.
-    const urlProject = (input: PullRequestTargetInput) =>
-      input.url === undefined && input.host !== undefined && input.repository !== undefined
-        ? (projectForPullRequest(
+    const urlProject = (input: Omit<PullRequestTargetInput, "threadId">) => {
+      if (input.url === undefined && input.host !== undefined && input.repository !== undefined) {
+        return Effect.succeed(
+          projectForPullRequest(
             known,
             { host: input.host, repository: input.repository },
             callerProject,
-          ) ?? callerProject)
-        : callerProject;
+          ) ?? callerProject,
+        );
+      }
+      if (
+        callerThread !== undefined &&
+        input.url === undefined &&
+        input.repository !== undefined &&
+        callerProject?.repositoryIdentity == null
+      ) {
+        return pullRequests
+          .addressedProject(callerThread.projectId, input)
+          .pipe(Effect.mapError((cause) => new PullRequestListFailedError({ cause })));
+      }
+      return Effect.succeed(callerProject);
+    };
     return yield* Effect.forEach(targets, (input) =>
-      resolveTarget(input, urlProject(input)).pipe(
+      urlProject(input).pipe(
+        Effect.flatMap((project) => resolveTarget(input, project)),
         Effect.map((target) => ({
           input,
           target,
@@ -669,7 +685,10 @@ const make = Effect.gen(function* () {
   /** The thread's checkout, its project, and the PR the input names (default: the branch's). */
   const locate = Effect.fn("PullRequestsToolkit.locate")(function* (input: ThreadPullRequestInput) {
     const thread = yield* requireThread(PullRequestForgeError, undefined);
-    const project = yield* projectOf(thread, PullRequestForgeError);
+    const project = yield* projectOf(thread, PullRequestForgeError, {
+      host: input.host,
+      repository: input.repository,
+    });
     if (project === undefined) {
       return yield* new PullRequestProjectNotFoundError({ repository: input.repository ?? "" });
     }
@@ -688,12 +707,30 @@ const make = Effect.gen(function* () {
       project.repositoryIdentity == null
         ? undefined
         : (sourceControlDefinitions.repositorySelector(project.repositoryIdentity) ?? undefined);
-    const named =
-      input.number !== undefined
-        ? { number: input.number, repository: input.repository ?? branchRepository }
-        : branchPullRequest === null
-          ? null
-          : { number: branchPullRequest.number, repository: branchPullRequest.repository };
+    const hasExplicitTarget =
+      input.url !== undefined ||
+      input.number !== undefined ||
+      input.repository !== undefined ||
+      input.host !== undefined;
+    const named = hasExplicitTarget
+      ? {
+          ...(input.url === undefined ? {} : { url: input.url }),
+          ...(input.number === undefined ? {} : { number: input.number }),
+          ...(input.url === undefined && input.number !== undefined
+            ? { repository: input.repository ?? branchRepository }
+            : input.repository === undefined
+              ? {}
+              : { repository: input.repository }),
+          ...(input.host === undefined ? {} : { host: input.host }),
+        }
+      : branchPullRequest === null
+        ? null
+        : {
+            url: branchPullRequest.url,
+            number: branchPullRequest.number,
+            repository: branchPullRequest.repository,
+            ...("host" in branchPullRequest ? { host: branchPullRequest.host } : {}),
+          };
     if (named === null) return yield* new PullRequestBranchHasNoneError();
     const target = yield* resolveTarget(named, project);
     const ref: PullRequestRef = {
@@ -702,7 +739,7 @@ const make = Effect.gen(function* () {
       repository: target.repository,
       number: target.number,
     };
-    if (input.number === undefined && opened !== undefined && opened.snapshot === null) {
+    if (!hasExplicitTarget && opened !== undefined && opened.snapshot === null) {
       // Not synced yet, so only the host knows which branch it was opened from.
       const summary = yield* pullRequests.summary(ref).pipe(Effect.mapError(forgeFailure));
       if (summary.headBranch !== thread.branch) return yield* new PullRequestBranchHasNoneError();
@@ -887,7 +924,7 @@ const make = Effect.gen(function* () {
           thread.lineage.relationshipToParent === "subagent"
             ? { next: CHILD_PULL_REQUEST_REPORT_NEXT }
             : {};
-        const project = yield* projectOf(thread, PullRequestLinkFailedError);
+        const project = yield* projectOf(thread, PullRequestLinkFailedError, input);
         const target = yield* resolveTarget(input, project);
         const existing = threadPullRequestsOf(thread).find((link) =>
           threadPullRequestKeysEqual(link, target),
@@ -965,7 +1002,7 @@ const make = Effect.gen(function* () {
     unlink_pull_request: writesThread((input) =>
       Effect.gen(function* () {
         const thread = yield* requireThread(PullRequestUnlinkFailedError, input.threadId);
-        const project = yield* projectOf(thread, PullRequestUnlinkFailedError);
+        const project = yield* projectOf(thread, PullRequestUnlinkFailedError, input);
         const target = yield* resolveTarget(input, project);
         if (
           !threadPullRequestsOf(thread).some(
