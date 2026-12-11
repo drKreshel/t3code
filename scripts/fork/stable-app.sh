@@ -301,23 +301,38 @@ notify() {
   osascript -e "display notification \"$1\" with title \"T3 Code\"" >/dev/null 2>&1 || true
 }
 
-# Runs this script again in its own session, reparented to launchd, so it
-# survives T3 Code quitting (and taking the chat that called it down with it).
+# Runs this script again as a one-shot launchd job. A forked child died with the chat that
+# started it when T3 Code quit; a launchd job belongs to no app or session.
+RESTART_JOB_LABEL="dev.t3code.fork.stable-restart"
 detach_restart() {
   mkdir -p "$BACKUP_ROOT"
-  T3_STABLE_DETACHED=1 python3 - "$SCRIPT_PATH" "$RESTART_LOG" "${1:-restart}" <<'PY'
-import os, sys
-if os.fork():
-    sys.exit(0)
-os.setsid()
-if os.fork():
-    sys.exit(0)
-log = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
-os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
-os.dup2(log, 1)
-os.dup2(log, 2)
-os.execvp("bash", ["bash", sys.argv[1], sys.argv[3]])
-PY
+  local plist="$BACKUP_ROOT/restart-job.plist"
+  write_job_plist "$plist" "$RESTART_JOB_LABEL" "$SCRIPT_PATH" "${1:-restart}" "$RESTART_LOG"
+  launchctl bootout "gui/$(id -u)/$RESTART_JOB_LABEL" >/dev/null 2>&1 || true
+  launchctl bootstrap "gui/$(id -u)" "$plist"
+}
+
+xml_escape() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' <<<"$1"; }
+
+# A one-shot job: runs `bash <script> <command>` once, logs to <log>, never restarts.
+write_job_plist() {
+  local plist="$1" label="$2" script="$3" command="$4" log="$5"
+  {
+    printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>'
+    printf '%s\n' '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+    printf '%s\n' '<plist version="1.0"><dict>'
+    printf '  <key>Label</key><string>%s</string>\n' "$(xml_escape "$label")"
+    printf '  <key>ProgramArguments</key><array><string>/bin/bash</string><string>%s</string><string>%s</string></array>\n' \
+      "$(xml_escape "$script")" "$(xml_escape "$command")"
+    printf '  <key>EnvironmentVariables</key><dict>\n'
+    printf '    <key>T3_STABLE_DETACHED</key><string>1</string>\n'
+    printf '    <key>PATH</key><string>%s</string>\n' "$(xml_escape "$PATH")"
+    printf '    <key>HOME</key><string>%s</string>\n' "$(xml_escape "$HOME")"
+    printf '  </dict>\n'
+    printf '  <key>StandardOutPath</key><string>%s</string>\n' "$(xml_escape "$log")"
+    printf '  <key>StandardErrorPath</key><string>%s</string>\n' "$(xml_escape "$log")"
+    printf '%s\n' '  <key>RunAtLoad</key><true/>' '  <key>KeepAlive</key><false/>' '</dict></plist>'
+  } >"$plist"
 }
 
 cmd_restart() {
