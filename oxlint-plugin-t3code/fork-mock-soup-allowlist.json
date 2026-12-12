@@ -1,0 +1,13 @@
+[
+  "apps/server/src/fork/automations/LegacyAutomations.test.ts",
+  "apps/server/src/fork/boards/BoardUpkeep.test.ts",
+  "apps/server/src/fork/mcp/boardsHandlers.test.ts",
+  "apps/server/src/fork/mcp/pendingHandlers.test.ts",
+  "apps/server/src/fork/mcp/pinsHandlers.test.ts",
+  "apps/server/src/fork/mcp/terminalHandlers.test.ts",
+  "apps/server/src/fork/pending/PendingItemsService.test.ts",
+  "apps/server/src/fork/workspaces/TicketWorkspaces.test.ts",
+  "apps/server/src/scheduledTasks/ScheduledTaskService.runs.test.ts",
+  "apps/web/src/components/pullRequest/pullRequestsRouteSearch.test.ts",
+  "apps/web/src/components/threadPins/ThreadPinsContent.browser.test.tsx"
+]

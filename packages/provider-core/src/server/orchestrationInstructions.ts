@@ -1,8 +1,16 @@
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 
+// In the evals only an OpenAI model (GPT-6 Luna) edited files when asked to restyle T3 Code, so
+// only Codex carries this line.
+const THEME_ROUTING = `- A user who asks by name to restyle T3 Code itself means the app they run: \`t3_theme_read\`, then \`t3_theme_set\`. One who says they are working on T3 Code's source, or on a project's own styles, wants a file edit.
+`;
+
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
-export const t3CodeOrchestrationSections = (nativeSubagents = true): ReadonlyArray<string> => [
+export const t3CodeOrchestrationSections = (
+  nativeSubagents = true,
+  { themeRouting = false }: { readonly themeRouting?: boolean } = {},
+): ReadonlyArray<string> => [
   `## T3 Code orchestration
 
 Ordinary coding tasks need no T3 tools.
@@ -23,7 +31,7 @@ Ordinary coding tasks need no T3 tools.
 - In your reply, mention a thread by its \`link\`, verbatim, never a plain title or bare id.
 - A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. Pass its \`secretRef\` to a T3 tool, or use \`delivery: "file"\` for a shell command. Sudo: if \`sudo -n <cmd>\` needs a password, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. Asked only to schedule: \`schedule_task\` without running its prompt.
 - Adding or changing an MCP server for T3 Code's agents: \`t3_mcp_server_update\`, never settings.json.
-- T3 tools may load late. Try the name once before you call it absent.
+${themeRouting ? THEME_ROUTING : ""}- T3 tools may load late. Try the name once before you call it absent.
 - Threads and scheduled runs start in the project checkout unless the user asks for a worktree or chose one for the task; bound scheduled runs reuse their thread's workspace. Choose isolation from the project's skills and rules, and carry the user's named skills into scheduled prompts. With no such rule, run \`git status\` before editing code: with uncommitted changes, move into a new worktree with \`t3_worktree_handoff\`; never stash, discard, or commit them. A worktree a skill's tooling made: \`t3_worktree_handoff\` with \`attach:true\`. After merging a worktree's branch into the default branch, remove the worktree and branch unless a skill says otherwise.
 - \`t3_worktree_handoff\` moves this thread, or the one named by \`threadId\`; \`attach:true\` with an absolute \`path\` moves it to an existing worktree or the project checkout. Pass \`continuationPrompt\` to resume there.`,
   `### Visuals and preview

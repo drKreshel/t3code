@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- a real local HTTP server tests the fetch timeouts.
 import * as NodeHttp from "node:http";
 
 import { expect, it } from "@effect/vitest";

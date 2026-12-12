@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the fake git runs real git in temp folders.
+// oxlint-disable effecttsgo/node-builtin-import -- the fake git runs real git in temp folders.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import {

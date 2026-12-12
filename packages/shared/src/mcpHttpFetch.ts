@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Node's built-in fetch inherits undici's 300 s headers/body timeouts, which abort long-blocking MCP calls such as request_secret.
+// oxlint-disable effecttsgo/node-builtin-import -- Node's built-in fetch inherits undici's 300 s headers/body timeouts, which abort long-blocking MCP calls such as request_secret.
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import * as NodeStream from "node:stream";

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Clients convert `datetime-local` input values, which are plain Dates, through Intl.
+// oxlint-disable effecttsgo/global-date -- Clients convert `datetime-local` input values, which are plain Dates, through Intl.
 /**
  * Wall-clock `YYYY-MM-DDTHH:MM` values read in an IANA timezone, as a
  * `datetime-local` input shows them. Without a timezone, the runtime's own.

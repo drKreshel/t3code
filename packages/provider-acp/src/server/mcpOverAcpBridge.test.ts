@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- a real local HTTP server stands in for the MCP endpoint.
 import * as NodeHttp from "node:http";
 
 import { describe, expect, it } from "@effect/vitest";
