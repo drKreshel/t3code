@@ -2032,6 +2032,7 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
     };
     /** Finalization pauses here between marking the turn finalized and clearing it. */
     readonly finalizeGate?: {
+      readonly armed: Ref.Ref<boolean>;
       readonly reached: Deferred.Deferred<void>;
       readonly release: Deferred.Deferred<void>;
     };
@@ -2198,10 +2199,13 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
               ? {}
               : {
                   executedModel: () =>
-                    Deferred.succeed(finalizeGate.reached, undefined).pipe(
-                      Effect.andThen(Deferred.await(finalizeGate.release)),
-                      Effect.as(undefined),
-                    ),
+                    Effect.gen(function* () {
+                      if (yield* Ref.get(finalizeGate.armed)) {
+                        yield* Deferred.succeed(finalizeGate.reached, undefined);
+                        yield* Deferred.await(finalizeGate.release);
+                      }
+                      return undefined;
+                    }),
                 }),
             ...(trailingTranscriptGate === undefined
               ? {}
@@ -5468,9 +5472,9 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
   // regression: #53466 agy 1.5.15+ holds session/prompt open behind a running non-daemon
   // run_command even after PLANNER_RESPONSE DONE; detach the command as awaited background work
   // so queued turns run without cancelling or restarting agy, and wake when it finishes.
-  it.effect(
-    "detaches a running background command after reply end so queued turns run and its completion wakes",
-    () =>
+  it.effect.each(["before", "during"] as const)(
+    "waits for the last detached command's reply when it ends %s wake finalization",
+    (timing) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -5479,6 +5483,11 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
         yield* fileSystem.makeDirectory(conversations, { recursive: true });
         const databasePath = path.join(conversations, "mock-session-1.db");
 
+        const finalizeGate = {
+          armed: yield* Ref.make(false),
+          reached: yield* Deferred.make<void>(),
+          release: yield* Deferred.make<void>(),
+        };
         const turn2UsageSent = yield* Deferred.make<void>();
         const {
           session,
@@ -5500,6 +5509,8 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
           {
             profileDirectory: profile,
             skipInitialUsage: true,
+            finalizeGate,
+            hasPendingReply: () => Effect.succeed(false),
             onSteerPrompt: ({ send: sendUpdate }) =>
               Effect.gen(function* () {
                 yield* sendUpdate({
@@ -5531,6 +5542,19 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
             event.turnItem.nativeItemRef?.nativeId === command.toolCallId,
         );
         assert.isDefined(originalCommandItem);
+        const secondCommand = {
+          ...command,
+          toolCallId: "call_tests",
+          title: "run tests",
+          rawInput: { CommandLine: "run tests", WaitMsBeforeAsync: 10000 },
+        };
+        yield* send({ sessionUpdate: "tool_call", ...secondCommand, status: "in_progress" });
+        const expectedTasks = [command, secondCommand].map((tool) => ({
+          taskId: tool.toolCallId,
+          kind: "command" as const,
+          description: tool.title,
+          awaited: true as const,
+        }));
         writePlannerStep(databasePath, 0, { status: 3 });
         yield* send(usage);
         yield* TestClock.adjust("5 seconds");
@@ -5562,19 +5586,7 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
         const threadAtTurn1End = turn1Events.findLast(
           (event) => event.type === "provider_thread.updated",
         );
-        assert.deepEqual(
-          threadAtTurn1End?.type === "provider_thread.updated"
-            ? threadAtTurn1End.providerThread.pendingBackgroundTasks
-            : undefined,
-          [
-            {
-              taskId: command.toolCallId,
-              kind: "command",
-              description: command.title,
-              awaited: true,
-            },
-          ],
-        );
+        assert.deepEqual(threadAtTurn1End?.providerThread.pendingBackgroundTasks, expectedTasks);
         assert.isTrue(yield* session.hasPendingBackgroundWork!);
 
         // Follow-up Turn 2 (queued user message) runs on the same agy session and also settles
@@ -5592,19 +5604,7 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
         const threadAtTurn2End = turn2Events.findLast(
           (event) => event.type === "provider_thread.updated",
         );
-        assert.deepEqual(
-          threadAtTurn2End?.type === "provider_thread.updated"
-            ? threadAtTurn2End.providerThread.pendingBackgroundTasks
-            : undefined,
-          [
-            {
-              taskId: command.toolCallId,
-              kind: "command",
-              description: command.title,
-              awaited: true,
-            },
-          ],
-        );
+        assert.deepEqual(threadAtTurn2End?.providerThread.pendingBackgroundTasks, expectedTasks);
 
         // When Turn 1's detached command finally finishes, it updates Turn 1's row and wakes Turn 3.
         yield* send({
@@ -5626,27 +5626,55 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
         assert.lengthOf(offers, 1);
         yield* offers[0]!.dispatchIfCurrent!(Effect.void);
         yield* startTurn(3, true);
-        // Model takes 8 s before streaming its wake reply; continuation must wait past the 3 s debounce.
+        // The reply takes longer than the three-second delay before the turn closes.
         yield* TestClock.adjust("8 seconds");
         yield* send({
           sessionUpdate: "agent_message_chunk",
           content: { type: "text", text: "Background fetch succeeded." },
         });
         yield* send(usage);
+        if (timing === "during") {
+          yield* Ref.set(finalizeGate.armed, true);
+          yield* TestClock.adjust("3 seconds");
+          yield* Deferred.await(finalizeGate.reached);
+        } else {
+          yield* TestClock.adjust("1 second");
+        }
+        yield* send({
+          sessionUpdate: "tool_call_update",
+          ...secondCommand,
+          status: "completed",
+          rawOutput: { output: "Command exited with code 0.", exit_code: 0 },
+        });
+        if (timing === "during") {
+          yield* Deferred.succeed(finalizeGate.release, undefined);
+          const closing = yield* throughTerminal;
+          const thread = closing.findLast((event) => event.type === "provider_thread.updated");
+          assert.deepEqual(thread?.providerThread.pendingBackgroundTasks, expectedTasks.slice(1));
+          assert.include(JSON.stringify(closing), "Background fetch succeeded.");
+          assert.lengthOf(offers, 2);
+          yield* offers[1]!.dispatchIfCurrent!(Effect.void);
+          yield* startTurn(4, true);
+        }
+        yield* TestClock.adjust("8 seconds");
+        yield* send({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "All checks passed." },
+        });
+        yield* send(usage);
         yield* TestClock.adjust("3 seconds");
-        const turn3Events = yield* throughTerminal;
-        const turn3Terminal = turn3Events.at(-1);
-        assert.equal(turn3Terminal?.type === "turn.terminal" && turn3Terminal.status, "completed");
-        assert.include(JSON.stringify(turn3Events), "Background fetch succeeded.");
-        const threadAtTurn3End = turn3Events.findLast(
+        const finalEvents = yield* throughTerminal;
+        const terminal = finalEvents.at(-1);
+        assert.equal(terminal?.type === "turn.terminal" && terminal.status, "completed");
+        if (timing === "before") {
+          assert.include(JSON.stringify(finalEvents), "Background fetch succeeded.");
+          assert.lengthOf(offers, 1, "both replies belong to the same wake");
+        }
+        assert.include(JSON.stringify(finalEvents), "All checks passed.");
+        const finalThread = finalEvents.findLast(
           (event) => event.type === "provider_thread.updated",
         );
-        assert.deepEqual(
-          threadAtTurn3End?.type === "provider_thread.updated"
-            ? threadAtTurn3End.providerThread.pendingBackgroundTasks
-            : undefined,
-          [],
-        );
+        assert.deepEqual(finalThread?.providerThread.pendingBackgroundTasks, []);
         assert.isTrue(yield* session.hasPendingBackgroundWork!);
         yield* releaseSteer;
         yield* Queue.take(promptCallbacks);

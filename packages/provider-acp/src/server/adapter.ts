@@ -7554,6 +7554,15 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           return true;
         });
 
+        const resumeReply = Effect.fnUntraced(function* (context: ActiveAcpTurn) {
+          if (flavor.replyEndsWithUsageUpdate === true) {
+            context.replyOpen = true;
+            yield* cancelUnsettledReplyVerification(context);
+          }
+          context.steerBoundary?.onReplyResumed?.();
+          yield* rearmDeferredFinalize(context);
+        });
+
         // A released outliving tool keeps its original row updated when its real completion arrives.
         const projectDetachedUnawaitedTool = Effect.fnUntraced(function* (
           notification: EffectAcpSchema.SessionNotification,
@@ -7583,6 +7592,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           if (updatedStatus !== "pending" && updatedStatus !== "running") {
             const wasAwaited = (yield* Ref.get(detachedAwaitedToolIds)).has(update.toolCallId);
             if (wasAwaited) {
+              // The command belongs to an earlier turn, but its reply belongs to the open one.
+              if (active !== null && !active.finalized && postSettleContinuationEnabled) {
+                yield* resumeReply(active);
+              }
               yield* Ref.update(detachedAwaitedToolIds, (current) => {
                 if (!current.has(update.toolCallId)) return current;
                 const next = new Set(current);
@@ -7911,12 +7924,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                           if (context !== null) yield* settleIdleWork(context);
                           if (context !== null && flavor.wakeOnDetachedRequest) {
                             // The agent goes on with its reply once the request is answered.
-                            if (flavor.replyEndsWithUsageUpdate === true) {
-                              context.replyOpen = true;
-                              yield* cancelUnsettledReplyVerification(context);
-                            }
-                            context.steerBoundary?.onReplyResumed?.();
-                            yield* rearmDeferredFinalize(context);
+                            yield* resumeReply(context);
                           }
                         }),
                       ).pipe(Effect.asVoid),
@@ -11022,6 +11030,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           const threadDisposition = options?.threadDisposition ?? "reusable";
           context.finalizedStatus = settledStatus;
           context.finalized = true;
+          // A command that ends during finalization wakes the next turn. Keep it on this
+          // turn's roster until that turn can report the result.
+          const detachedTasks =
+            settledStatus === "completed" && postSettleContinuationEnabled
+              ? yield* pendingDetachedAwaitedTasks(context.nativeThreadId, context)
+              : undefined;
           yield* cancelUnsettledReplyVerification(context);
           const watchdog = context.inactivityWatchdog;
           context.inactivityWatchdog = undefined;
@@ -11146,7 +11160,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           const pendingBackgroundTasks =
             settledStatus === "completed" && !directStopQuarantine
               ? [
-                  ...(yield* pendingDetachedAwaitedTasks(context.nativeThreadId, context)),
+                  ...(detachedTasks ??
+                    (yield* pendingDetachedAwaitedTasks(context.nativeThreadId, context))),
                   ...(context.nativeThreadId === (yield* Ref.get(activeSessionId))
                     ? pendingAgentBackgroundTerminals(context.nativeThreadId)
                     : []),
