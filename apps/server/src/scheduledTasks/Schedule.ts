@@ -78,14 +78,16 @@ export function nextScheduledRunAt(
   const zonedFrom = schedule.timezone === undefined ? from : DateTime.setZone(from, zone);
   const weekdays =
     schedule.weekdays && schedule.weekdays.length > 0 ? new Set(schedule.weekdays) : null;
+  const fromWeekday = DateTime.toParts(zonedFrom).weekDay;
   for (let offset = -1; offset <= 7; offset += 1) {
-    const targetDay = DateTime.add(zonedFrom, { days: offset });
-    if (weekdays !== null && !weekdays.has(DateTime.toParts(targetDay).weekDay)) continue;
-    // Resolve the wall time afresh: keeping the offset of `from` would pick the
-    // repeated fall-back hour once `from` is in it, scheduling the slot twice.
-    const candidate = DateTime.mutate(targetDay, (date) =>
-      date.setUTCHours(time.hour, time.minute, 0, 0),
-    );
+    if (weekdays !== null && !weekdays.has((fromWeekday + offset + 7) % 7)) continue;
+    // Set day and time together so the zone resolves once, for the final wall time: an
+    // intermediate time in a DST gap could shift the weekday, and keeping the offset of
+    // `from` would pick the repeated fall-back hour twice.
+    const candidate = DateTime.mutate(zonedFrom, (date) => {
+      date.setUTCDate(date.getUTCDate() + offset);
+      date.setUTCHours(time.hour, time.minute, 0, 0);
+    });
     if (DateTime.toEpochMillis(candidate) <= DateTime.toEpochMillis(from)) continue;
     return candidate;
   }

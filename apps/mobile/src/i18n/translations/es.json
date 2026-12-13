@@ -3943,7 +3943,6 @@
   "c2c58c0234355f79": "Subagente",
   "19706e06b349f9c3": "No se muestran los pasos anteriores.",
   "31534e5a9b2104e4": "Aún no hay transcripción.",
-  "13ab80ef96f9c2ad": [["statusLabel"], " · Se ejecuta por sí solo"],
   "5de8bd442d1af980": "Trabajo",
   "43d4ed1d0f0b2b36": "Abrir el principal",
   "79439ef13d052933": "Cola en pausa",
@@ -13188,13 +13187,6 @@
     ["statusLabel"],
     ". Funciona por su cuenta y no acepta mensajes."
   ],
-  "438a7cae358e3219": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · Funciona por su cuenta"
-  ],
   "3c7d6219554ab7dc": "Demasiados adjuntos.",
   "7a107d22578ec4fd": ["Referencia de ", ["label"], " en ", ["source"]],
   "721cb639ea5ceb9c": "Agente gestionado por el proveedor. Su trabajo aparece en la transcripción.",
@@ -13551,7 +13543,6 @@
   "a94f4f487f873c7c": "Borrador",
   "79e1c2414afe8ab5": "Se envía al reconectar",
   "b0ee53f27b5d15c8": ["Nuevo hilo en ", ["branch"]],
-  "e42976095384db57": [["label"], ", ", ["summary"]],
   "ae34c537dfc5679e": "Agente gestionado por el proveedor",
   "dcdf040dcbb09692": "Reintentar la preparación del espacio de trabajo",
   "63023e9894d35df8": [["summary"], ": ", ["message"]],
@@ -14142,5 +14133,62 @@
   "1ab119761e56e578": "Define las apariencias clara y oscura",
   "24acaf6376f08666": ["Tema ", ["theme"]],
   "fc81bc22e1922b68": ["Apariencia ", ["mode"]],
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "80495e728ff94d05": [["statusLabel"], ". Funciona por su cuenta y no acepta mensajes."],
+  "e383e5fef833243b": "Cambiar nombre del grupo",
+  "016a8894ec3445da": "Desagrupar hilos",
+  "0d3c18666db35887": ["Acciones del grupo ", ["name"]],
+  "f5deed8066f7edd5": "Mover al grupo",
+  "56b266bf0bdd0a1c": "Añadir al grupo",
+  "f5abe37d221769d7": "Nuevo grupo…",
+  "78b96e6088c4cb45": "Quitar del grupo",
+  "e94e473de6830d10": "Grupo",
+  "a65290b28738cfdc": "No se pudo actualizar el grupo",
+  "fd27cb192580730f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo no se pudo actualizar"],
+        "other": [["count"], " hilos no se pudieron actualizar"]
+      }
+    ]
+  ],
+  "c2cb29128044e0d2": "Nuevo grupo",
+  "2cec26b48868bb17": "Crear",
+  "24f4b84c739c460f": ["¿Desagrupar ", ["name"], "?"],
+  "3399ff8d8652ca56": "Los hilos se quedan en sus listas actuales.",
+  "4ae50f4e814f3569": "Mantén juntos en la lista de hilos los hilos relacionados de una máquina, con hilos de otros proyectos y máquinas. Sus agentes pueden leer y cambiar los grupos. Actívalo en cada máquina. Mantén pulsado un hilo para añadirlo a un grupo, o el encabezado de un grupo para renombrarlo o desagruparlo.",
+  "47cd1f3aafc890ef": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["shown"], " hilo"],
+        "other": [["shown"], " hilos"]
+      }
+    ]
+  ],
+  "079c938b15263152": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["shown"], " hilo con pull request"],
+        "other": [["shown"], " hilos con pull request"]
+      }
+    ]
+  ],
+  "3e9a8eef15d24479": "Muestra los hilos del grupo.",
+  "5de57696f3ecc2e5": "Oculta los hilos del grupo.",
+  "1055bdbfa8f7525f": "Los hilos de un grupo aparecen juntos, también entre proyectos y máquinas.",
+  "1d712cbfb1c36bc6": "Nombre del grupo",
+  "652e3e4292197762": "Solo cuando un hilo te necesita",
+  "c484a6192b725afd": "Aprobaciones, preguntas y fallos. Los turnos terminados no avisan.",
+  "733b1f24386eec96": "No se pudieron actualizar las notificaciones",
+  "4c4d9a8e710982ea": [
+    "Tu elección está guardada, pero este dispositivo no pudo conectar con ",
+    ["product"],
+    ". Se aplicará la próxima vez que abras la app."
+  ]
 }
