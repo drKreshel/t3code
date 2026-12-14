@@ -20,7 +20,7 @@ import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexA
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import { planThreadRelocation } from "./threadRelocation.ts";
 
 const NOW = DateTime.makeUnsafe("2026-11-22T12:00:00.000Z");

@@ -77,39 +77,6 @@ export function getQuestionTextPreview(answer: UserInputAttachmentAnswerPayload)
     .join(" · ");
 }
 
-export function getQuestionAnswerPreview(
-  answer: UserInputAttachmentAnswerPayload,
-  questions?: ReadonlyArray<AnsweredQuestion>,
-): string {
-  const answers = Object.entries(answer.answers)
-    .map(([questionId, value]) =>
-      getQuestionAnswerText(
-        value,
-        questions?.find((question) => question.id === questionId),
-      ),
-    )
-    .filter(Boolean);
-  const attachments = Object.values(answer.attachmentsByQuestionId)
-    .flat()
-    .map((attachment) => attachment.name);
-  return (
-    answers.length > 0
-      ? answers.join(" · ")
-      : attachments.length > 0
-        ? attachments.join(", ")
-        : Object.values(answer.questionTextById ?? {}).join(" · ")
-  )
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-export function hasQuestionAnswer(answer: UserInputAttachmentAnswerPayload): boolean {
-  return (
-    Object.values(answer.answers).some((value) => getQuestionAnswerText(value)) ||
-    Object.values(answer.attachmentsByQuestionId).some((attachments) => attachments.length > 0)
-  );
-}
-
 /**
  * Reply text for a question answered in place. Message-mode answers arrive as their own
  * `async-answer:` user message; live answers go straight to the provider and leave none,

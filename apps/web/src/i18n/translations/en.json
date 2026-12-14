@@ -7896,29 +7896,6 @@
   "6392f9e0f61ae70c": "No projects yet",
   "19df05d390e2c3ae": "Show all projects",
   "84fa7d3765db7e84": "No threads yet",
-  "57f6a7a84e965183": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " request"],
-        "other": [["count"], " requests"]
-      }
-    ],
-    " waiting longer than ",
-    ["thresholdSeconds"],
-    "s."
-  ],
-  "f9bc0acb1ca61d7a": "Hide requests",
-  "6e31427d97fded16": "Show requests",
-  "c53fad41bd81565b": "Some requests are slow",
-  "66a2c5194e53910c": [
-    "Started ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "5a1318ba39deca58": [
     {
       "i": 1,
@@ -8345,8 +8322,6 @@
     },
     " more in Linked items"
   ],
-  "56f37ff8ca568059": "stack",
-  "6831e9a46cbd8939": "chain",
   "3326a14ee3ac5341": "Add to chat",
   "54346cbaeca965aa": "Copy",
   "e210444d674a40d1": "Paste",
@@ -13546,7 +13521,6 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "49c4ec00e1d9271b": "Attach a pull request to this thread by its URL, or by its number for this thread's repository.",
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -15262,25 +15236,6 @@
   "4b45e056cfaefaf6": "Dismiss from thread",
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
-  "7079fde621bea037": [
-    [
-      "openCount",
-      "plural",
-      {
-        "one": [["openCount"], " open"],
-        "other": [["openCount"], " open"]
-      }
-    ],
-    " · ",
-    [
-      "linkCount",
-      "plural",
-      {
-        "one": [["linkCount"], " linked"],
-        "other": [["linkCount"], " linked"]
-      }
-    ]
-  ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
   "a4e0e1e0bad3dcd8": "No linked pull requests",
@@ -17467,7 +17422,6 @@
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
   "ccc1e5c173b087a2": "Boring sidebar (group by project)",
-  "450a2adc716f74ab": "Keep this machine's related threads together in the sidebar, with threads from other projects and machines. Its agents can read and change groups. Turn it on for each machine. While off, its threads keep their groups but nothing shows them.",
   "2f50aa20dc2b1bf0": "Thread groups",
   "d15c3375b72fa1de": "Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.",
   "6601877529f4e924": "Two-line folder rows",
@@ -17481,7 +17435,6 @@
   "a8db80235fa5f820": "Reset skipped runs kept to default",
   "b02798098387a77e": "Skipped runs kept",
   "bb45f1f3e73b1a88": "Mixed",
-  "1fdf38562bbcf86e": "Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.",
   "ab8c13ed56c1c28b": "Suggest next prompt",
   "4674823505f89562": "Agents reach HTTP MCP servers through T3 Code, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
   "889c35cc22f62748": "MCP gateway",
@@ -21194,7 +21147,6 @@
   "97159b8f9c3349a4": "usage quota rate limit reset recover continue",
   "cac7d70a0cd22347": "hide fold running monitoring threads inbox sidebar shelf",
   "743dda5e37bdd614": "beta folders project tree classic sidebar",
-  "cb6e8342b756a092": "beta group related threads sidebar machines",
   "43eeee8c6cc810b8": "beta boring sidebar folder rows multiline branch pull request details",
   "0419a86dcbff1088": "beta popout pop out detach floating standalone thread window",
   "87826b0c9c56666e": "hide tool calls commands edits searches work log activity quiet chat zen final answers only",
@@ -21440,7 +21392,6 @@
   "975137f883225ea8": "Only folders can be added as projects",
   "b1334089f58d4000": "Drop files on a thread to attach them.",
   "ba96aa0a018ba351": "Drop folders to add projects",
-  "48fd5559566d388a": "Dismiss notice",
   "8331636ba4228be0": [["agent"], " (shared)"],
   "c153f5c952ec25fd": [["count"], " machines need attention"],
   "dbf65348c52b51c2": [["count"], " machines are low on memory"],
@@ -22080,46 +22031,11 @@
   "82f94ffdb2c10992": "Use a reset credit?",
   "2ddc8e12899a5f25": "Use credit",
   "41f3328940bf1211": ["Account ", ["initials"]],
-  "21fbd82ecb2862c7": "Plan",
-  "542b6cc324265cb6": "Via",
   "1d28859f957f9a4b": "Used",
   "b542cf2e60ab1a0a": "Left",
-  "d842db45f35ec58e": "Resets",
-  "e686e0ac1986b577": "Even pace",
-  "4817dcff4ca87b3a": [["elapsed"], "% used by now"],
-  "9915572f1f5d2fac": [["timeLeft"], "% left by now"],
-  "1c882890d60a10ff": "Restores",
-  "978ddc74c8ebe025": ["+", ["percent"], "% of pool"],
-  "1d276746d73a51bd": "Using reset credit…",
-  "aaece382549a115a": [["name"], ": ", ["used"], "% used"],
-  "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% left"],
-  "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "$0 cap",
   "809a44f7d19a7a67": "Manage usage",
-  "8df7cab528d61531": "used",
-  "a00e74aaa421c524": "left",
-  "79dc57b3b1a40f91": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": [
-        "↻ +",
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "in ",
-    {
-      "i": 3,
-      "v": "v"
-    }
-  ],
   "2bebb2c9c65ced7b": "T3 Code cannot show limits for ChatGPT connections. View your usage in ChatGPT, or use a Codex CLI subscription login to see limits here.",
-  "8bd6f07136317c8f": "No provider on the selected environments reports subscription limits.",
   "d57eef71f53204b9": "Cost",
   "794c799ae95f95cd": "Unpriced",
   "f22f04439026c7a9": "Tokens",
@@ -22161,7 +22077,6 @@
   "956bbf714c7aa12a": "Refresh usage",
   "d2da9b34a4ad54f6": "Connect an environment to see limits.",
   "7c77c69eb7aa0d05": "Connect an environment to see usage.",
-  "748868c96e771b99": "Select an environment to see limits.",
   "9f69134e21a5865e": "Select an environment to see usage.",
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "fb8d1b27c581abb5": [
@@ -23150,7 +23065,6 @@
   "3929694003d683ca": "Delete…",
   "fcdec2506ba52c87": "Organize",
   "73d28359cd450c43": "Rename…",
-  "5d17cc8341b19ee1": "Thread link",
   "1d0c0c1419decff5": "Pin",
   "aefb74928bd5de6a": "Settle",
   "4412f47232ce48f8": "Hand off",
@@ -23189,5 +23103,165 @@
   "f706aecb14cff5d5": ["Input: ", ["tokens"], ", ", ["cached"], " cached"],
   "4dfea773d58f15a8": ["Input: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Output: ", ["tokens"]],
-  "eaf3beb8101eccd9": "None selected"
+  "eaf3beb8101eccd9": "None selected",
+  "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",
+  "86e2b95d33827ca8": "Voice settings",
+  "fb3692e31c480e22": "Record audio",
+  "e5b62c3f63ffccc9": "Attach a recording instead of transcribing it when the model supports audio.",
+  "50b334d6f70f8d11": "Raw audio",
+  "d168aa43f84324d6": "Check project and base branch",
+  "127f416f5b8ac336": "macOS can include local agents and their tools in T3 Code’s memory total.",
+  "0720c6a62e83b5b4": [
+    "Local agents and their tools use about ",
+    ["usage"],
+    ". macOS can include this in T3 Code’s memory total."
+  ],
+  "ae5217891f33d8de": "Agent access for 24h",
+  "e2e8254c030c566c": "Hidden from agent",
+  "cb0cedce492117a7": "Cached",
+  "2b33fbdee40824e8": "Needs you",
+  "94d9357656f20c22": ["Waiting on you · ", ["tasks"]],
+  "4d6f7abb7c73b034": "Stack",
+  "0c48e9d021669ff5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " ",
+          [
+            "term",
+            "select",
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
+          ]
+        ],
+        "other": [
+          ["count"],
+          " ",
+          [
+            "term",
+            "select",
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "b1ce6149856a7fd3": "Waiting on you",
+  "3ea437f214bc0c1d": "Back",
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d2645d42c8609ac7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
+  ],
+  "5b244ccb8a5d771e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
+  ],
+  "dbffeb94bb6f66bb": "Copy other",
+  "f123603fdca4349c": "Checks failing",
+  "f73f0112ae73e143": "Your review",
+  "a96d64f451f486ff": "Checks running",
+  "c4da46c1c7f9360f": "Review required",
+  "8bab2d861adc005b": "Ready to merge",
+  "6b283ade3bc91978": "Checks passing",
+  "36cb362e5532a52c": "Turn off boring sidebar",
+  "2538540e3b2f58ed": "Turn on boring sidebar",
+  "163de303cac06994": "In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Subagents stay separate.",
+  "5e44213d3518a6cd": "beta group related threads sidebar machines add to group move to group organize by topic projects forks subagents",
+  "8c876bf61f962449": "Show a predicted next message in the empty composer after a turn, for providers that support it. Tab uses it on web and desktop, Space on mobile. Each is an extra cached request on your plan. Open threads may need a restart to pick up a change.",
+  "16cd2351d95d9dbc": "This setting no longer exists in the T3 Code version this environment runs.",
+  "b6ce3d3b43671157": "Account",
+  "b3f11f03195b5d6b": "Weekly",
+  "9cdef6d684681d39": "Monthly",
+  "bc16681dd895f297": [["ready"], " of ", ["total"], " ready now"],
+  "1d3c43da6f19c73b": "Refresh needed",
+  "e3850871b1b234e2": "Incomplete reading",
+  "fc18083961f52b71": "Some models available",
+  "2b6ecc8373491465": [["limit"], " limit reached"],
+  "9977241166f6d901": "Ready now",
+  "8d5e528dbc9f8bd6": [["percent"], "% locked"],
+  "6fbe3421e2527dd8": "Reset time unknown",
+  "c869bd16674a6906": [["ready"], " ready · ", ["blocked"], " blocked"],
+  "c56ece1ac6850be6": [["current"], " of ", ["accounts"], " reporting"],
+  "ee67c737bd70c2ea": [["ready"], "/", ["accounts"], " ready"],
+  "c89b3fb569acc63f": [["current"], " of ", ["accounts"], " current"],
+  "d6139ba34dc6f626": [["percent"], "% available"],
+  "ccef55b7b4072319": [["amount"], " of ", ["capacity"], " ", ["plan"], " equivalents"],
+  "de16fd676666f667": [["amount"], "× a full account"],
+  "306dd5e42c1a131d": "Weighted by plan",
+  "3072c40642c7d8b0": [["current"], "/", ["accounts"], " current"],
+  "97c571f70aed6998": "Last reported",
+  "0f0acb687c7477c6": ["Unlocks ", ["time"]],
+  "5fa0a44d11531c75": "Unlock time unknown",
+  "4bf6211e5871f29b": ["Refills ", ["time"]],
+  "bb6aa9672acc773d": "Reset later than usual",
+  "864a3c4e018e6a72": "Low",
+  "ee52e0a89639448b": "Over pace",
+  "5cbeab7bc06cd98b": "Unlocks",
+  "8f9fffc1bb483d73": [["count"], " machines"],
+  "194095a54a185d97": ["Latest from ", ["machine"]],
+  "70fa821e7d835c51": "Reset credits",
+  "df402692553d8fd4": "Other output",
+  "dff03ea9a1e7f90c": "Close right panel",
+  "cb6e80b32c4159b4": "Queue",
+  "a49146194dd37d55": "Waits for the current turn to finish, then starts a new turn.",
+  "db00c929f2ff47c0": "Steer or start",
+  "8f978068b714399f": "Steers the current turn when it can take new input. Otherwise works like Queue, which starts a new turn when the thread is idle.",
+  "7434809c62781474": "Queued",
+  "bbf04c5214fca9bb": "Delivery",
+  "6a1d62b29c4562f0": "Labs features are not stable",
+  "d35a2f7b216acf35": "Everything in Labs is still being built. Features here can change, break, or go away in any update, and some act on your threads and machines.",
+  "66825eec862c9c1c": "Turn on only what you want to try. You can turn any of them off here later.",
+  "454bb336dd9f898e": "Go back",
+  "0cba1f5dd57f69fe": "I understand",
+  "7fb7ec3e37bcad13": "Couldn't save. Try again.",
+  "a1cf50ddc345b7f3": "Search archived threads",
+  "7396d44bd1e6a2d7": "Clear search",
+  "17465962a6b31078": "No matching archived threads",
+  "bf48d23c0e9359d6": "Try another title, project, or environment.",
+  "50423d47fe8e463f": "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
+  "c38ec1ad5100c82e": "Manual update required",
+  "bfd4ecb7c3b3287e": "Open downloads",
+  "f463760dbdf1e4fa": ["Update T3 Code to ", ["version"], " manually on this machine."],
+  "280f5129804c69ed": [["label"], " (optional)"]
 }

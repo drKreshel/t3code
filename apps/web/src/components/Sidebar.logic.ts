@@ -13,6 +13,7 @@ import {
   hasUnseenCompletion,
   resolveThreadListStatus,
   type ThreadListStatusInput,
+  waitsOnlyOnUserAction,
 } from "@t3tools/client-runtime/state/thread-status";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
@@ -913,6 +914,9 @@ type ThreadStatusInput = Pick<
   settledOverride?: SidebarThreadSummary["settledOverride"] | undefined;
   lastVisitedAt?: string | null | undefined;
   pendingBackgroundTasks?: SidebarThreadSummary["pendingBackgroundTasks"] | undefined;
+  source?:
+    | Pick<SidebarThreadSummary["source"], "pendingRuntimeRequest" | "latestRunQuiet">
+    | undefined;
   blockedOnThreadWait?: boolean | undefined;
 };
 
@@ -1300,7 +1304,10 @@ export function resolveThreadStatusPill(input: {
 
   if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
     return {
-      label: thread.blockingReason ? msg("Needs you") : msg("Awaiting Input"),
+      label:
+        thread.blockingReason || waitsOnlyOnUserAction(thread)
+          ? msg("Needs you")
+          : msg("Awaiting Input"),
       colorClass: thread.blockingReason
         ? "text-warning-foreground"
         : "text-indigo-600 dark:text-indigo-300/90",
