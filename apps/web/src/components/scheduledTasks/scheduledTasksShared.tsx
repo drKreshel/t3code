@@ -14,7 +14,7 @@ import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/mod
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
 
-import { useThreadShell } from "../../state/entities";
+import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { threadFamilies } from "../../state/threads";
@@ -91,7 +91,7 @@ export const formatModelLabel = (label: ModelLabel) =>
 /** The model with its effort quieter beside it. */
 export function useScheduledTaskThread(environmentId: EnvironmentId, threadId: ThreadId | null) {
   const ref = threadId === null ? null : scopeThreadRef(environmentId, threadId);
-  const shell = useThreadShell(ref);
+  const shell = useQuietThreadShell(ref);
   // The shell can omit older settled threads; their family read still carries the row.
   const family = useEnvironmentQuery(
     ref !== null && shell === null ? threadFamilies.familyAtom(environmentId, ref.threadId) : null,

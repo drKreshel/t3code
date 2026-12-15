@@ -28,7 +28,7 @@ import {
 import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
 import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { msg, type Msg } from "gt-react";
+import { type M, mSource, getLocale, msg, type Msg } from "gt-react";
 
 import {
   resolveProjectSettings,
@@ -40,7 +40,7 @@ import {
   toZonedLocalValue,
   zonedOffsetMinutes,
 } from "@t3tools/shared/zonedDateTime";
-import { getActiveLocale, m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import {
   formatDateTimeTimestamp,
@@ -51,7 +51,7 @@ import {
 import type { ResolvedSettingsScope } from "./settingsScope";
 
 /** Abbreviated weekday name, 0 = Sunday. */
-export function weekdayShortLabel(day: number, locale: string = getActiveLocale()): string {
+export function weekdayShortLabel(day: number, locale: string = getLocale()): string {
   return sharedWeekdayShortLabel(day, locale);
 }
 
@@ -60,8 +60,8 @@ export function scheduleLabel(
   timestampFormat: TimestampFormat,
   timeZone?: string,
   runAt?: string | null,
-  resolve: MessageResolver = m,
-  locale: string = getActiveLocale(),
+  resolve: MessageResolver = mSource,
+  locale: string = getLocale(),
 ): string {
   if (schedule.type === "webhook") return resolve(msg("On webhook"));
   if (schedule.type === "once") {
@@ -209,7 +209,7 @@ export const WEBHOOK_SIGNATURE_DEFAULTS = {
   signaturePrefix: "sha256=",
 } as const;
 
-export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver = m) {
+export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver = mSource) {
   const invalidRunTime = (description: string) => [
     { title: resolve(msg("Invalid run time")), description },
   ];
@@ -277,7 +277,7 @@ export function webhookDeliveryLabel(
     readonly outcome: string;
     readonly pendingWindow?: boolean | undefined;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ) {
   if (delivery.outcome === "accepted") {
     return delivery.pendingWindow
@@ -288,8 +288,11 @@ export function webhookDeliveryLabel(
   return label ? resolve(label) : delivery.outcome.replaceAll("_", " ");
 }
 
-export function scheduleFromDraft(draft: DraftState): ScheduledTaskUpsertSchedule | null {
-  if (scheduleDraftErrors(draft).length > 0) return null;
+export function scheduleFromDraft(
+  draft: DraftState,
+  m: M = mSource,
+): ScheduledTaskUpsertSchedule | null {
+  if (scheduleDraftErrors(draft, m).length > 0) return null;
   if (draft.scheduleMode === "once") {
     const timezone = draft.timezone.trim() || undefined;
     const zone = timezone ? { timezone } : {};
@@ -516,7 +519,7 @@ export function defaultScheduledTaskProjectId<
 export function scheduledRelativeLabel(
   value: string | null,
   nowMs: number,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   if (!value) return resolve(msg("Not scheduled"));
   const diffMs = new Date(value).getTime() - nowMs;

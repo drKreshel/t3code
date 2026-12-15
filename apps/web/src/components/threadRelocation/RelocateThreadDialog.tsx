@@ -12,10 +12,10 @@ import {
   CornerLeftUpIcon,
   SearchIcon,
 } from "lucide-react";
+import { useMessages } from "gt-react";
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { useThreadActions } from "../../hooks/useThreadActions";
-import { m } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { useProjects, useQuietThreadShells } from "../../state/entities";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -57,6 +57,7 @@ function RelocateThreadDialog(props: {
   const allThreads = useQuietThreadShells();
   const projects = useProjects();
   const { relocateThread } = useThreadActions();
+  const messages = useMessages();
   const [query, setQuery] = useState("");
   const [selectedParentId, setSelectedParentId] = useState<ThreadId | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -113,7 +114,7 @@ function RelocateThreadDialog(props: {
     setSubmitting(false);
 
     if (failures.length > 0) {
-      const description = thrownErrorMessage(failures[0], m) ?? "Could not relocate thread.";
+      const description = thrownErrorMessage(failures[0], messages) ?? "Could not relocate thread.";
       setErrorMessage(description);
       if (succeeded > 0) {
         toastManager.add(

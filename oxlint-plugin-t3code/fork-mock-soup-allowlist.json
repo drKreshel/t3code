@@ -7,6 +7,8 @@
   "apps/server/src/fork/mcp/terminalHandlers.test.ts",
   "apps/server/src/fork/pending/PendingItemsService.test.ts",
   "apps/server/src/fork/workspaces/TicketWorkspaces.test.ts",
+  "apps/server/src/mcp/OrchestratorMcpService.test.ts",
+  "apps/server/src/mcp/toolkits/project/handlers.test.ts",
   "apps/server/src/scheduledTasks/ScheduledTaskService.runs.test.ts",
   "apps/web/src/components/pullRequest/pullRequestsRouteSearch.test.ts",
   "apps/web/src/components/threadPins/ThreadPinsContent.browser.test.tsx"

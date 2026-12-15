@@ -3,7 +3,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { Board, Ticket } from "@t3tools/contracts";
 
 import { useBoards } from "../../state/boards";
-import { useThreadShells } from "../../state/entities";
+import { useQuietThreadShells } from "../../state/entities";
 import {
   indexBoards,
   ticketAttention,
@@ -49,7 +49,7 @@ export type BoardsModel =
  */
 export function useBoardsModel(): BoardsModel {
   const state = useBoards();
-  const shells = useThreadShells();
+  const shells = useQuietThreadShells();
   return ((): BoardsModel => {
     if (state.status === "loading") return { status: "loading" };
     if (state.status === "unavailable") return { status: "unavailable" };

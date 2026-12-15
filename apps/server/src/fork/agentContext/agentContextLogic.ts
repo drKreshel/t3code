@@ -6,7 +6,7 @@ import type { AgentContextInstruction, AgentContextTool } from "@t3tools/contrac
 import * as Context from "effect/Context";
 import { Tool } from "effect/ai";
 
-import { claudeSystemPromptAppend } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
+import { claudeSystemPromptAppend } from "../../orchestration-v2/Adapters/ClaudeAdapter.ts";
 import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
