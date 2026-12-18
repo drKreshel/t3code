@@ -397,9 +397,10 @@ const make = Effect.gen(function* () {
     const withRepositoryHooksNow = withRepositoryHooksFor(projectCommandsNow);
 
     // A project that tracks repositories moves into a task folder: its own folder, which need
-    // not be a repository, and a worktree of each tracked one. Attaching still needs a repository.
+    // not be a repository, and a worktree of each tracked one. The agent cannot pick
+    // repositories, and attaching still needs a repository.
     const taskPlan = yield* taskFolders
-      .plan({ projectId: project.id })
+      .plan({ projectId: project.id, uncapped: true })
       .pipe(asOperationFailed("Unable to read the project's repositories"));
     if (input.attach !== true) {
       yield* TaskFolders.requireSomeRepository(taskPlan).pipe(
