@@ -4,6 +4,7 @@ import {
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   type ProviderInteractionMode,
+  type RunId,
   type RuntimeMode,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -166,12 +167,14 @@ export const readsHistory = <P, A, E, R>(handle: (params: P) => Effect.Effect<A,
 export const readsAsCaller = <P, A, E, R>(handle: (params: P) => Effect.Effect<A, E, R>) =>
   declare((params: P) => requireThreadCaller.pipe(Effect.flatMap(() => handle(params))), undefined);
 
-export const actsAsCaller = <P, A, E, R>(handle: (params: P) => Effect.Effect<A, E, R>) =>
+export const actsAsCaller = <P, A, E, R>(
+  handle: (params: P, activeRunId: RunId | null) => Effect.Effect<A, E, R>,
+) =>
   declare(
     (params: P) =>
       requireThreadCaller.pipe(
         Effect.andThen(writingCaller),
-        Effect.flatMap(() => handle(params)),
+        Effect.flatMap(({ caller }) => handle(params, caller?.activeRunId ?? null)),
       ),
     undefined,
   );
@@ -235,7 +238,7 @@ export const writesWithCapability = <P, A, E, R>(handle: (params: P) => Effect.E
 
 export const writesThreads = <P, A, E, R>(
   threads: (params: P) => ReadonlyArray<ThreadId | undefined>,
-  handle: (params: P) => Effect.Effect<A, E, R>,
+  handle: (params: P, activeRunId: RunId | null) => Effect.Effect<A, E, R>,
 ) =>
   declare(
     (params: P) =>
@@ -253,7 +256,7 @@ export const writesThreads = <P, A, E, R>(
         }
         // Modes can rise after this check; the orchestrator rechecks under lock and records refusal before handlers wrap errors.
         const refused = yield* Ref.make<DispatchModeRefusal | undefined>(undefined);
-        return yield* handle(params).pipe(
+        return yield* handle(params, caller.caller?.activeRunId ?? null).pipe(
           Effect.provideService(DispatchModeLimit, { ...caller.limits, refused }),
           Effect.catch((error) =>
             Effect.flatMap(Ref.get(refused), (refusal) =>

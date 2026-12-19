@@ -13396,7 +13396,6 @@
   "fd70fd2901ce4695": "Attach to chat",
   "f5c8b08a9b00899b": "Unable to copy screenshot path",
   "a46a40ee11ab130e": "Unable to copy recording path",
-  "b0f0eb1ac68d5dc8": "Clipboard API unavailable.",
   "409b7b3fddc75973": "Unable to stop recording",
   "cb25da6e6a0ee47f": "Unable to start recording",
   "51c6114e19228270": "Unable to capture screenshot",
@@ -18969,7 +18968,6 @@
     " to manage its secret providers."
   ],
   "13d4f258e93f1dc1": "Connect an environment to manage the secret providers its provider variables read from.",
-  "88466f5a03be2419": "Environment-wide setting. Select an environment to change it.",
   "086f5a6d6476d383": [
     "Remove ",
     {
@@ -21057,7 +21055,6 @@
   "e84e6c201ab89df1": "Reset to inherited value",
   "ee3a7b625ec7399d": "This connection lacks permission to change settings on the primary environment.",
   "68449937bfdab97c": "Reconnect the selected environment to change this setting.",
-  "2e31de228d8d4aa6": "Environment-wide setting. Select an environment to change it.",
   "ef28651b439c7ef2": "Saved on this device. Select All projects to change it.",
   "4bec371d2bc40155": "Mixed across selected environments",
   "3e5dfaef8d5cc08a": "Overridden for this project",
@@ -23505,5 +23502,80 @@
   "1e8399e4f616e26d": "Disk I/O",
   "e8b1eff0331c7115": "High wait time",
   "4c87b38125336ea7": "Elevated wait time",
-  "c626556267b04869": "Dictation wasn’t sent. Secure or remove the keys in the original draft, then send again."
+  "c626556267b04869": "Dictation wasn’t sent. Secure or remove the keys in the original draft, then send again.",
+  "b4761d662bed1fc9": "Cannot fork from the last response.",
+  "2f138fe15b316411": "Loading totals",
+  "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
+  "18617c48ad63b6fb": "Fork from the last response",
+  "04251538afa1eaf4": "Owner",
+  "45b09710cf223ed7": "Hide detected emails, IP addresses and API keys on screen. Some details may still be visible. Sent and copied text stays unchanged.",
+  "a81738c75c1f0847": "Broadcast mode",
+  "2b918a120ee107fa": "streaming screen sharing privacy secrets",
+  "fa6555b0b7d0ae5c": ["Run T3 Code's CLI as `t3` from any terminal in WSL (", ["distro"], ")."],
+  "985671631c3dd1db": [
+    "Installed in WSL (",
+    ["distro"],
+    ") at ",
+    ["path"],
+    ". Open a new WSL terminal to use it."
+  ],
+  "b5de56eab5cea1d8": [
+    "Installed in WSL (",
+    ["distro"],
+    ") at ",
+    ["path"],
+    ", which is not on your PATH yet. Add its folder to your PATH to run `t3`."
+  ],
+  "7baeba88b961ec4c": "Environment-wide setting. Select All projects to change it.",
+  "613ad09677b05c45": "Environment-wide setting. Select All projects to change it.",
+  "6595ad358d877e28": "Filter environments",
+  "b782e83d7a9d58a7": "Use one right panel width in every thread. When off, each thread keeps its own width.",
+  "73002d07c97d5cdf": "Reset shared panel width to default",
+  "7617d40445b3d64c": "Use the same right panel width in every thread",
+  "1774ab1bf4f8947d": "Shared panel width",
+  "0a29678f5952bd2d": "right side panel diff changes browser resize size every all threads",
+  "ecc1823f3b7b99dc": [["label"], " account for ", ["owner"], " on ", ["host"]],
+  "371d90deafc56de4": [["label"], " account for ", ["repository"], " on ", ["host"]],
+  "54603e12d94d2b7d": [["label"], " account · ", ["environment"]],
+  "d9d03bb9f1e156ab": [["label"], " account"],
+  "639231705b9eebf8": "The chosen login is no longer signed in, so the default account is used.",
+  "cdea84304882e4b6": [
+    "The login pull requests in ",
+    ["repository"],
+    " are read and written as. Default follows the ",
+    ["owner"],
+    " owner in Source control settings."
+  ],
+  "a21254b9f28477f8": [["label"], " account for ", ["repository"]],
+  "ee6b90e6f14ca6b5": [
+    "Default (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
+  "affaa9baf4210546": "Default",
+  "9074ac3bf0bf490a": [
+    "This login is no longer signed in, so ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " uses the default account."
+  ],
+  "4e1b110c75783939": "Clear override",
+  "8c55d525001ecbb6": "Repository owners",
+  "4e15e440ba9dc3f5": "Repositories",
+  "3835b3c7433ed636": [
+    ["variable"],
+    " is set on the server, so it overrides this choice until it is unset."
+  ],
+  "aaa9c9ba42349d8f": ["Remove override for ", ["name"]],
+  "a53fb5c2c4ea1862": "Default account",
+  "db7510b9fd01d062": "Overrides",
+  "4b0d04596075e4c8": "Every repository uses the default account. Add an override to use another login for one owner or repository.",
+  "1c62629150f90c20": "All of this owner's repositories",
+  "d474542c17ada902": "Add override",
+  "8077d6efcae6cf94": "Loading issues"
 }
