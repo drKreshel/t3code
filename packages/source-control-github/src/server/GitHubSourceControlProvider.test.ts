@@ -307,6 +307,7 @@ describe("GitHubSourceControlProvider repository resolution", () => {
         rest: (input) =>
           Effect.sync(() => {
             paths.push(`${input.host} ${input.path}`);
+            if (input.path === "repos/me/web") return restResponse({ id: 1, fork: true });
             return restResponse({
               full_name: "acme/web",
               html_url: "https://github.com/acme/web",
@@ -319,7 +320,7 @@ describe("GitHubSourceControlProvider repository resolution", () => {
     return Effect.gen(function* () {
       const gh = yield* GitHubSourceControlProvider.make;
       assert.strictEqual(yield* gh.getDefaultBranch({ cwd: "/repo" }), "trunk\u00a0");
-      assert.deepStrictEqual(paths, ["github.com repos/acme/web"]);
+      assert.deepStrictEqual(paths, ["github.com repos/me/web", "github.com repos/acme/web"]);
     }).pipe(Effect.provide(layer));
   });
 
@@ -563,6 +564,42 @@ describe("GitHubSourceControlProvider.getChangeRequest", () => {
 });
 
 describe("GitHubSourceControlProvider writes", () => {
+  it.effect("sends no PR content when GitHub cannot confirm whether origin is a fork", () => {
+    const requests: GitHubRest.GitHubRestInput[] = [];
+    const { layer } = harness({
+      remotes: remotesOutput(
+        ["origin", "git@github.com:team/app.git"],
+        ["upstream", "git@github.com:acme/web.git"],
+      ),
+      api: {
+        rest: (input) =>
+          Effect.sync(() => {
+            requests.push(input);
+            return restResponse({ id: 1 });
+          }),
+      },
+    });
+    return Effect.gen(function* () {
+      const provider = yield* GitHubSourceControlProvider.make;
+      const fs = yield* FileSystem.FileSystem;
+      const bodyFile = yield* fs.makeTempFileScoped();
+      yield* fs.writeFileString(bodyFile, "Private description");
+      yield* provider
+        .createChangeRequest({
+          cwd: "/repo",
+          baseRefName: "main",
+          headSelector: "team:feature",
+          title: "Private title",
+          bodyFile,
+        })
+        .pipe(Effect.flip);
+      assert.deepStrictEqual(
+        requests.map(({ path, body }) => [path, body]),
+        [["repos/team/app", undefined]],
+      );
+    }).pipe(Effect.provide(layer), Effect.provideService(HostProcess.Environment, {}));
+  });
+
   it.effect("creates a cross-repository pull request with an owner:branch head", () => {
     const requests: Array<GitHubRest.GitHubRestInput> = [];
     const { layer } = harness({
@@ -573,6 +610,7 @@ describe("GitHubSourceControlProvider writes", () => {
       api: {
         rest: (input) =>
           Effect.sync(() => {
+            if (input.path === "repos/me/web") return restResponse({ id: 1, fork: true });
             requests.push(input);
             return restResponse({ number: 1 }, 201);
           }),
@@ -1022,25 +1060,33 @@ it.live.each(["git@code.example.test:team/project.git"])(
   },
 );
 
-it.effect.each([{ host: "github.com", resolved: "", envRepository: "", expected: "acme/web" }])(
-  "preserves repository precedence on $host: $resolved $envRepository",
-  ({ host, resolved, envRepository, expected }) => {
-    const targets: string[] = [];
+it.effect.each([
+  { fork: true, resolved: "", expected: "acme/web" },
+  { fork: false, resolved: "", expected: "team/app" },
+  { fork: false, resolved: "remote.upstream.gh-resolved base", expected: "acme/web" },
+  { fork: true, resolved: "remote.origin.gh-resolved base", expected: "team/app" },
+])(
+  "uses $expected for PRs when origin has fork=$fork and the default is '$resolved'",
+  ({ fork, resolved, expected }) => {
+    const origin = "git@github.com:team/app.git";
+    const upstream = "https://github.com/acme/web.git";
+    const requests: GitHubRest.GitHubRestInput[] = [];
     const { layer } = harness({
-      remotes: remotesOutput(
-        ["origin", `git@${host}:me/web.git`],
-        ["upstream", `git@${host}:acme/web.git`],
-      ),
+      remotes: remotesOutput(["origin", origin], ["upstream", upstream]),
       resolved,
       api: {
         rest: (input) =>
           Effect.sync(() => {
-            targets.push(`${input.host}/${input.path}`);
+            requests.push(input);
+            if (input.method === "POST") return restResponse({ number: 1 }, 201);
+            const repository = input.path.slice("repos/".length);
             return restResponse({
-              full_name: expected,
-              html_url: `https://${host}/${expected}`,
-              ssh_url: `git@${host}:${expected}.git`,
-              default_branch: "main",
+              id: repository === "team/app" ? 1 : 2,
+              fork: repository === "team/app" && fork,
+              full_name: repository,
+              html_url: `https://github.com/${repository}`,
+              ssh_url: `git@github.com:${repository}.git`,
+              default_branch: repository === "team/app" ? "main" : "trunk",
             });
           }),
       },
@@ -1052,35 +1098,42 @@ it.effect.each([{ host: "github.com", resolved: "", envRepository: "", expected:
       yield* fs.writeFileString(bodyFile, "Body");
       const input = {
         cwd: "/repo",
-        context: {
-          provider: {
-            kind: SourceControlProviderKind.make("github"),
-            name: "GitHub",
-            baseUrl: `https://${host}`,
-          },
-          remoteName: "origin",
-          remoteUrl: `git@${host}:me/web.git`,
-        },
+        context: { ...githubContext("github.com"), remoteUrl: origin },
       };
-      yield* provider.getDefaultBranch(input);
+      const sameRepo = yield* provider.createsChangeRequestsIn!({
+        ...input,
+        repository: "team/app",
+      });
+      const baseRefName = yield* provider.getDefaultBranch(input);
+      assert.strictEqual(sameRepo, expected === "team/app");
+      assert.strictEqual(baseRefName, sameRepo ? "main" : "trunk");
       yield* provider.createChangeRequest({
         ...input,
-        baseRefName: "main",
-        headSelector: "me:feature",
+        baseRefName: baseRefName!,
+        headSelector: sameRepo ? "feature" : "team:feature",
         title: "PR",
         bodyFile,
       });
-      assert.deepStrictEqual(targets, [
-        `${host}/repos/${expected}`,
-        `${host}/repos/${expected}/pulls`,
-      ]);
       assert.deepStrictEqual(
-        yield* provider.createsChangeRequestsIn!({ ...input, repository: "me/web" }),
-        expected === "me/web",
+        requests.filter((r) => r.method === "POST").map((r) => r.path),
+        [`repos/${expected}/pulls`],
       );
-    }).pipe(
-      Effect.provide(layer),
-      Effect.provideService(HostProcess.Environment, { GH_REPO: envRepository }),
-    );
+      const identity = yield* provider.refineRepositoryIdentity!({
+        identity: {
+          provider: input.context.provider.kind,
+          rootPath: input.cwd,
+          canonicalKey: "github.com/acme/web",
+          locator: { source: "git-remote", remoteName: "upstream", remoteUrl: upstream },
+          origin: {
+            canonicalKey: "github.com/team/app",
+            remoteUrl: origin,
+            displayName: "team/app",
+          },
+        },
+        resolveContext: () => Effect.succeed(null),
+      });
+      assert.strictEqual(identity.canonicalKey, `github.com/${expected}`);
+      assert.strictEqual(identity.locator.remoteName, sameRepo ? "origin" : "upstream");
+    }).pipe(Effect.provide(layer), Effect.provideService(HostProcess.Environment, {}));
   },
 );

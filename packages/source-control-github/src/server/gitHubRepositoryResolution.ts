@@ -21,53 +21,17 @@ export function parseFetchRemotes(
     .map((match) => ({ name: match[1]!, url: match[2]! }));
 }
 
-/** gh priority: marked default, upstream/github/origin, sole remote. Null if ambiguous. */
-export function selectGitHubBaseRepository(input: {
-  readonly remotes: string;
-  readonly resolved: string;
-  readonly host: string;
-}): { readonly owner: string; readonly name: string } | null {
-  const host = input.host.toLowerCase();
-  const repositories = new Map<string, { readonly owner: string; readonly name: string }>();
-  for (const remote of parseFetchRemotes(input.remotes)) {
-    const [normalizedHost, owner, name, ...rest] = normalizeGitRemoteUrl(remote.url).split("/");
-    const remoteHost =
-      normalizedHost && isSshRemoteUrl(remote.url)
-        ? (apiHostForSshAlias(normalizedHost) ?? normalizedHost)
-        : normalizedHost;
-    if (remoteHost !== host || !owner || !name || rest.length > 0) return null;
-    repositories.set(remote.name, { owner, name });
-  }
-  const marks = input.resolved
-    .split("\n")
-    .map((line) => /^remote\.(.+)\.gh-resolved\s+(\S+)$/u.exec(line.trim()))
-    .filter((match): match is RegExpExecArray => match !== null && repositories.has(match[1]!));
-  if (marks.length > 1) return null;
-  const [mark] = marks;
-  if (mark) {
-    if (mark[2] === "base") return repositories.get(mark[1]!) ?? null;
-    const [owner, name, ...rest] = mark[2]!.toLowerCase().split("/");
-    return owner && name && rest.length === 0 ? { owner, name } : null;
-  }
-  // gh ranks these names case-insensitively; a top-ranked tie has no defined winner.
-  const score = (remoteName: string) =>
-    ["origin", "github", "upstream"].indexOf(remoteName.toLowerCase()) + 1;
-  const ranked = [...repositories.entries()].toSorted(
-    ([left], [right]) => score(right) - score(left),
-  );
-  const [top, next] = ranked;
-  return top !== undefined && (next === undefined || score(top[0]) > score(next[0]))
-    ? top[1]
-    : null;
-}
-
 /** Check GH_REPO first; host is available even without a repository. */
 export function resolveGitHubRepository(input: {
   readonly remotes: string;
   readonly resolved: string;
   readonly hostHint: string | undefined;
   readonly defaultHost: string;
-}): { readonly host: string; readonly locator: GitHubRepositoryLocator | null } {
+}): {
+  readonly host: string;
+  readonly locator: GitHubRepositoryLocator | null;
+  readonly possibleFork?: GitHubRepositoryLocator;
+} {
   const fetchRemotes = parseFetchRemotes(input.remotes).map((remote) => ({
     ...remote,
     host: gitHubApiHostForRemote(remote.url),
@@ -77,30 +41,40 @@ export function resolveGitHubRepository(input: {
     fetchRemotes.find((remote) => remote.name === "origin" && remote.host !== null)?.host ??
     fetchRemotes.find((remote) => remote.host !== null)?.host ??
     input.defaultHost;
-  const selected = selectGitHubBaseRepository({
-    remotes: input.remotes,
-    resolved: input.resolved,
-    host,
-  });
-  if (selected !== null) return { host, locator: { host, ...selected } };
-  // Match gh's host-filtered priority: upstream, github, origin, then the first remote.
-  const rank = (name: string) => ["upstream", "github", "origin"].indexOf(name.toLowerCase());
-  const candidates = fetchRemotes
-    .filter(
-      (remote) =>
-        remote.host === host ||
-        (remote.host === null && normalizeGitRemoteUrl(remote.url).split("/")[0] === host),
-    )
-    .toSorted((left, right) => {
-      const l = rank(left.name);
-      const r = rank(right.name);
-      return (l === -1 ? 99 : l) - (r === -1 ? 99 : r);
-    });
-  for (const remote of candidates) {
-    const [owner, name, ...rest] = normalizeGitRemoteUrl(remote.url).split("/").slice(1);
+  const repositories = new Map<string, GitHubRepositoryLocator>();
+  for (const remote of fetchRemotes) {
+    const [remoteHost, owner, name, ...rest] = normalizeGitRemoteUrl(remote.url).split("/");
+    if ((remote.host ?? remoteHost) !== host || !owner || !name || rest.length > 0) continue;
+    repositories.set(remote.name, { host, owner, name });
+  }
+
+  // A single gh default on this host wins, even with other forges in the checkout.
+  const marks = input.resolved
+    .split("\n")
+    .map((line) => /^remote\.(.+)\.gh-resolved\s+(\S+)$/u.exec(line.trim()))
+    .filter((match): match is RegExpExecArray => match !== null && repositories.has(match[1]!));
+  const [mark] = marks;
+  if (mark && marks.length === 1) {
+    if (mark[2] === "base") return { host, locator: repositories.get(mark[1]!)! };
+    const [owner, name, ...rest] = mark[2]!.toLowerCase().split("/");
     if (owner && name && rest.length === 0) return { host, locator: { host, owner, name } };
   }
-  return { host, locator: null };
+
+  // Match gh's host-filtered priority: upstream, github, origin, then the first remote.
+  const score = (name: string) => ["origin", "github", "upstream"].indexOf(name.toLowerCase());
+  const [top] = [...repositories].toSorted(([left], [right]) => score(right) - score(left));
+  if (!top) return { host, locator: null };
+  const [remoteName, locator] = top;
+  const origin = repositories.get("origin");
+  // A remote named upstream only implies a fork. The provider verifies it before opening a PR.
+  if (
+    remoteName.toLowerCase() === "upstream" &&
+    origin &&
+    (origin.owner !== locator.owner || origin.name !== locator.name)
+  ) {
+    return { host, locator, possibleFork: origin };
+  }
+  return { host, locator };
 }
 
 export function parseGitHubRepositorySelector(
