@@ -2334,6 +2334,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             .run({
               command: "stty",
               args: [platform === "linux" ? "-F" : "-f", process.device, "-a"],
+              // On macOS a detached stty can claim the new PTY before the shell does.
+              // The kernel then revokes the shell's descriptors when stty exits.
+              detached: false,
               timeout: CLOSE_IDLE_QUERY_TIMEOUT.posix,
               timeoutBehavior: "timedOutResult",
             })

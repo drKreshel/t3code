@@ -1,3 +1,7 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Close the master descriptor of a PTY without a shell.
+import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
+import * as NodeTty from "node:tty";
 import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -90,6 +94,7 @@ const POWERSHELL_ARGS = [
 const encodeUnknownJson = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
 class FakePtyProcess implements PtyAdapter.PtyProcess {
+  device?: string;
   readonly writes: Array<string | Buffer> = [];
   readonly resizeCalls: Array<{ cols: number; rows: number }> = [];
   readonly killSignals: Array<string | undefined> = [];
@@ -1009,6 +1014,38 @@ it.layer(
       expect(yield* manager.writeAuthorized({ ...target, data: "guarded" }, canWrite)).toBe(true);
       expect(process.writes).toEqual(["first", "last", "guarded"]);
     }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect.skipIf(HostProcess.Platform.defaultValue() !== "darwin")(
+    "keeps the PTY usable when the input probe runs before the shell claims it",
+    () =>
+      Effect.gen(function* () {
+        // Reproduce the gap between node-pty allocating the terminal and its spawn helper
+        // acquiring it as the shell's controlling terminal, without racing a real shell.
+        const nodePty: {
+          native: {
+            open(cols: number, rows: number): { master: number; slave: number; pty: string };
+          };
+        } = NodeModule.createRequire(import.meta.url)("node-pty");
+        const { master, slave, pty } = nodePty.native.open(80, 24);
+        const input = new NodeTty.ReadStream(slave);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            input.destroy();
+            NodeFS.closeSync(master);
+          }),
+        );
+        input.setRawMode(true);
+        const { manager, ptyAdapter } = yield* createManager();
+        const target = openInput();
+        yield* manager.open(target);
+        const shell = ptyAdapter.processes[0]!;
+        shell.device = pty;
+        const command = `echo ${"x".repeat(1024)}\r`;
+        yield* manager.write({ ...target, data: command });
+        expect(shell.writes).toEqual([command]);
+        expect(NodeTty.isatty(slave)).toBe(true);
+      }),
   );
 
   it.effect.each(["raw", "close", "deadline"] as const)(

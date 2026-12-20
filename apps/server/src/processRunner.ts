@@ -27,6 +27,8 @@ export interface ProcessRunInput {
    * written: argument quoting would turn its `"` into `\"`, which cmd.exe does not unescape.
    */
   readonly shell?: boolean | undefined;
+  /** The POSIX spawner starts a new session by default. */
+  readonly detached?: boolean | undefined;
   readonly cwd?: string | undefined;
   readonly spawnCwd?: string | undefined;
   readonly timeout?: Duration.Input | undefined;
@@ -320,6 +322,7 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
 
   const hostPlatform = yield* HostProcess.Platform;
   const options = {
+    detached: input.detached,
     ...((input.spawnCwd ?? input.cwd) ? { cwd: input.spawnCwd ?? input.cwd } : {}),
     ...(input.env !== undefined
       ? {
