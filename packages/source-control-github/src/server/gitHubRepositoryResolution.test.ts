@@ -4,16 +4,22 @@ import {
   gitHubApiHostForRemote,
   resolveGitHubRepository,
   parseGitHubRepositorySelector,
-  selectGitHubBaseRepository,
 } from "./gitHubRepositoryResolution.ts";
 
-describe("selectGitHubBaseRepository", () => {
+describe("resolveGitHubRepository", () => {
   const remotes = (...entries: ReadonlyArray<readonly [string, string]>) =>
     entries
       .flatMap(([name, url]) => [`${name}\t${url} (fetch)`, `${name}\t${url} (push)`])
       .join("\n");
-  const select = (input: { remotes: string; resolved?: string }) =>
-    selectGitHubBaseRepository({ resolved: "", host: "github.com", ...input });
+  const select = (input: { remotes: string; resolved?: string }) => {
+    const { locator } = resolveGitHubRepository({
+      resolved: "",
+      hostHint: undefined,
+      defaultHost: "github.com",
+      ...input,
+    });
+    return locator && { owner: locator.owner, name: locator.name };
+  };
 
   it("picks the repository gh reads without a prompt", () => {
     assert.deepStrictEqual(select({ remotes: remotes(["fork", "git@github.com:me/web.git"]) }), {
@@ -32,6 +38,13 @@ describe("selectGitHubBaseRepository", () => {
     assert.deepStrictEqual(
       select({ remotes: fork, resolved: "remote.origin.gh-resolved acme/other" }),
       { owner: "acme", name: "other" },
+    );
+    assert.deepStrictEqual(
+      select({
+        remotes: fork + "\n" + remotes(["mirror", "git@gitlab.com:acme/web.git"]),
+        resolved: "remote.origin.gh-resolved base",
+      }),
+      { owner: "me", name: "web" },
     );
     const partialClone = fork.replaceAll("(fetch)", "(fetch) [blob:none]");
     assert.deepStrictEqual(
