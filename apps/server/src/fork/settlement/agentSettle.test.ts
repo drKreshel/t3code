@@ -25,6 +25,7 @@ type Message = Pick<
   | "scheduledTaskId"
   | "senderThreadId"
   | "delegatedCompletion"
+  | "notification"
 >;
 
 const runId = RunId.make("run:caller:1");
@@ -35,18 +36,29 @@ const caller = {
 } as OrchestrationV2ThreadShell;
 const threadScope = {} as McpInvocationContext.McpInvocationScope;
 
-const threadsWith = (messagesByRun: ReadonlyMap<RunId, ReadonlyArray<Message>>) => {
+const threadsWith = (
+  messagesByRun: ReadonlyMap<RunId, ReadonlyArray<Message>>,
+  spawningRunByChild: ReadonlyMap<ThreadId, RunId> = new Map(),
+) => {
   const getProjectThreadRecords = ((_input, _fields, filter) => {
     const [requested] = filter?.messageRunIds ?? [];
+    const [child] = filter?.subagentChildThreadIds ?? [];
+    const spawningRun = child === undefined ? undefined : spawningRunByChild.get(child);
     return Effect.succeed({
       messages: requested === undefined ? [] : (messagesByRun.get(requested) ?? []),
+      subagents: spawningRun === undefined ? [] : [{ childThreadId: child, runId: spawningRun }],
     });
   }) as Records;
   return { getProjectThreadRecords };
 };
 
-const settleRuns = (messagesByRun: ReadonlyMap<RunId, ReadonlyArray<Message>>) =>
-  Effect.exit(requireUserAskedToSettle(threadScope, caller, threadsWith(messagesByRun)));
+const settleRuns = (
+  messagesByRun: ReadonlyMap<RunId, ReadonlyArray<Message>>,
+  spawningRunByChild?: ReadonlyMap<ThreadId, RunId>,
+) =>
+  Effect.exit(
+    requireUserAskedToSettle(threadScope, caller, threadsWith(messagesByRun, spawningRunByChild)),
+  );
 
 const settle = (
   messages: ReadonlyArray<Message>,
@@ -137,6 +149,51 @@ describe("requireUserAskedToSettle", () => {
         );
         expect(Exit.isFailure(exit)).toBe(true);
       }),
+  );
+
+  it.effect("follows a provider's own sub-agent wake back to the turn that spawned the child", () =>
+    Effect.gen(function* () {
+      const child = ThreadId.make("thread:subagent:native");
+      const nativeWake: Message = {
+        role: "user",
+        createdBy: "agent",
+        creationSource: "server",
+        notification: {
+          source: { kind: "subagent", childThreadId: child },
+          outcome: "completed",
+          summary: "Subagent finished",
+        },
+      };
+      const scheduled: Message = {
+        role: "user",
+        createdBy: "user",
+        creationSource: "web",
+        scheduledTaskId: ScheduledTaskId.make("task"),
+      };
+      const sent: Message = {
+        role: "user",
+        createdBy: "agent",
+        creationSource: "mcp",
+        senderThreadId: ThreadId.make("other"),
+      };
+      const spawnedBy = new Map([[child, delegatingRunId]]);
+      const afterScheduled = yield* settleRuns(
+        new Map([
+          [runId, [nativeWake]],
+          [delegatingRunId, [scheduled]],
+        ]),
+        spawnedBy,
+      );
+      const afterAgentMessage = yield* settleRuns(
+        new Map([
+          [runId, [nativeWake]],
+          [delegatingRunId, [sent]],
+        ]),
+        spawnedBy,
+      );
+      expect(Exit.isSuccess(afterScheduled)).toBe(true);
+      expect(Exit.isFailure(afterAgentMessage)).toBe(true);
+    }),
   );
 
   it.effect("refuses a settle when delegated completions point back at each other", () =>

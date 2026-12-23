@@ -44,8 +44,9 @@ const refusal = () =>
 
 /**
  * Agents settle a chat only when the user asked in the current turn: a turn the user's own message
- * or one of their scheduled tasks started. A turn woken by a finished sub-agent counts as the turn
- * that delegated it. An agent's own judgement or another agent's message never settles a chat.
+ * or one of their scheduled tasks started. A turn woken by a finished sub-agent, from
+ * `delegate_task` or the provider's own, counts as the turn that started it. An agent's own
+ * judgement or another agent's message never settles a chat.
  */
 export const requireUserAskedToSettle = Effect.fn("fork.requireUserAskedToSettle")(function* (
   scope: McpInvocationContext.McpInvocationScope,
@@ -66,9 +67,24 @@ export const requireUserAskedToSettle = Effect.fn("fork.requireUserAskedToSettle
       })
       .pipe(Effect.mapError(refusal));
     if (messages.some(carriesUserInstruction)) return;
-    runId =
-      messages.find((message) => message.delegatedCompletion !== undefined)?.delegatedCompletion
-        ?.parentRunId ?? null;
+    const delegated = messages.find((message) => message.delegatedCompletion !== undefined);
+    if (delegated?.delegatedCompletion !== undefined) {
+      runId = delegated.delegatedCompletion.parentRunId;
+      continue;
+    }
+    // A provider's own sub-agent wakes its parent with a notification that names only the child.
+    const childThreadId = messages
+      .map((message) => message.notification?.source)
+      .find((source) => source?.kind === "subagent")?.childThreadId;
+    if (childThreadId === undefined) break;
+    const { subagents } = yield* threads
+      .getProjectThreadRecords(
+        { projectId: caller.projectId, threadId: caller.id },
+        ["subagents"],
+        { subagentChildThreadIds: [childThreadId] },
+      )
+      .pipe(Effect.mapError(refusal));
+    runId = subagents[0]?.runId ?? null;
   }
   return yield* refusal();
 });
