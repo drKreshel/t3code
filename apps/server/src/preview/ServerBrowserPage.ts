@@ -1056,6 +1056,8 @@ const clickTarget = async (
 type FocusCandidate = EventTarget & {
   readonly tagName: string;
   readonly type?: string;
+  readonly value?: string;
+  readonly textContent?: string | null;
   readonly disabled?: boolean;
   readonly readOnly?: boolean;
   readonly isContentEditable?: boolean;
@@ -1287,9 +1289,23 @@ const guardTyping = (target: FocusCandidate | null, timeout: number) => {
   const view = globalThis as unknown as EventTarget;
   let blocked = false;
   let blurred = false;
+  const counts = new Map<string, number>();
+  const contents = () => field?.value ?? field?.textContent;
+  let initial = contents();
+  let keydown: Event | undefined;
+  let missing = 0;
   const editable = () => !blurred && field != null && !field.disabled && !field.readOnly;
-  const preventRedirect = (event: Event) => {
-    if (!event.isTrusted || editable()) return;
+  const onInput = (event: Event) => {
+    if (!event.isTrusted) return;
+    if (editable()) {
+      // Electron can deliver both ends of a key without its character. A cancelled keydown
+      // belongs to the page, even if it did not edit the field.
+      if (event.type === "keyup" && keydown && !keydown.defaultPrevented) missing++;
+      keydown = event.type === "keydown" ? event : undefined;
+      counts.set(event.type, (counts.get(event.type) ?? 0) + 1);
+      return;
+    }
+    if (event.type === "keyup" || event.type === "input") return;
     blocked = true;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -1299,10 +1315,9 @@ const guardTyping = (target: FocusCandidate | null, timeout: number) => {
   // Only watch for edits once fill has focused the target. Other inputs may
   // still be in use while Playwright waits for the field to become actionable.
   const arm = () => {
-    view.addEventListener("keydown", preventRedirect, options);
-    // A keydown that removes the field drops its character without a beforeinput.
-    view.addEventListener("keypress", preventRedirect, options);
-    view.addEventListener("beforeinput", preventRedirect, options);
+    for (const name of ["keydown", "keypress", "beforeinput", "input", "keyup"]) {
+      view.addEventListener(name, onInput, options);
+    }
     field?.addEventListener(
       "blur",
       () => {
@@ -1318,12 +1333,39 @@ const guardTyping = (target: FocusCandidate | null, timeout: number) => {
   signal.addEventListener("abort", () => lost.resolve(), { once: true });
   return {
     lost: lost.promise,
-    ready: () => !blocked && !signal.aborted && editable() && focused(),
+    ready: (startKeys: boolean) => {
+      if (startKeys) {
+        counts.clear();
+        initial = contents();
+        keydown = undefined;
+        missing = 0;
+      }
+      return !blocked && !signal.aborted && editable() && focused();
+    },
+    // A page can hide events from this guard. Never replay a changed field or send its value back.
+    received: () => {
+      const count = Math.max(0, ...counts.values()) - missing;
+      return count === 0 && contents() !== initial ? null : count;
+    },
     stop: () => {
       events.abort();
       return blocked;
     },
   };
+};
+
+const pressKey = async (page: Page, chord: string) => {
+  try {
+    await page.keyboard.press(chord);
+  } catch (cause) {
+    // Playwright presses modifiers before it validates the last key and only releases them on success.
+    for (const key of chord.split("+").reverse()) {
+      if (/^(?:ControlOrMeta|(?:Alt|Control|Meta|Shift)(?:Left|Right)?)$/.test(key)) {
+        await page.keyboard.up(key).catch(Function.constVoid);
+      }
+    }
+    throw cause;
+  }
 };
 
 export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
@@ -1400,13 +1442,27 @@ export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
       });
     }
   };
-  const requireFocus = async () => {
+  const requireFocus = async (startKeys = false) => {
     checkDeadline();
     const ready = await pageAnswer(
-      guard.evaluate((g) => g.ready()),
+      guard.evaluate((g, start) => g.ready(start), startKeys),
       remaining(),
     );
     if (!ready) throw lostFocus();
+  };
+
+  const received = () =>
+    pageAnswer(
+      guard.evaluate((g) => g.received()),
+      remaining(),
+    );
+  const send = async (key: string, method: "type" | "insertText", startKeys = false) => {
+    // A document cannot intercept events routed to a different frame.
+    if (startKeys || sent === 0 || page.frames().length > 1) await requireFocus(startKeys);
+    else checkDeadline();
+    if (interrupted) throw lostFocus();
+    await page.keyboard[method](key);
+    sent += key.length;
   };
 
   const stop = () => guard.evaluate((g) => g.stop());
@@ -1415,20 +1471,43 @@ export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
       await element.fill("", { timeout: remaining() });
     } else if (input.clear) {
       await requireFocus();
-      await page.keyboard.press("ControlOrMeta+A");
+      await pressKey(page, "ControlOrMeta+A");
       await requireFocus();
-      await page.keyboard.press("Delete");
+      await pressKey(page, "Delete");
+    }
+    if (input.clear && (await received()) === 0) {
+      // fill("") selected its target before sending Delete. A suppressed Select All left no selection.
+      await requireFocus();
+      if (locator === null) {
+        await element.selectText({ timeout: remaining() });
+        await requireFocus();
+      }
+      await page.keyboard.insertText("");
     }
 
-    // A single keyboard.type call cannot be cancelled when focus leaves the frame.
-    for (const [key] of input.text.matchAll(/[\r\n]+|./gsu)) {
-      // A document cannot intercept events routed to a different frame.
-      if (sent === 0 || page.frames().length > 1) await requireFocus();
-      else checkDeadline();
-      if (interrupted) throw lostFocus();
-      if (key[0] === "\r" || key[0] === "\n") await page.keyboard.insertText(key);
-      else await page.keyboard.type(key);
-      sent += key.length;
+    // Playwright sends printable ASCII as keys and other characters as text. Chromium can
+    // acknowledge keys without dispatching them. Check each run before inserting the next text.
+    for (const [part, keys] of input.text.matchAll(/([ -~]+)|[\r\n]+|./gsu)) {
+      if (!keys) {
+        await send(part, "insertText");
+        continue;
+      }
+      const start = sent;
+      for (const key of keys) await send(key, "type", sent === start);
+      let count = await received();
+      if (count === 0) {
+        sent = start;
+        for (const key of keys) await send(key, "insertText", sent === start);
+        count = await received();
+      }
+      // Replaying a partial run can duplicate edits, including ones handled by keydown alone.
+      if (count === null || count < keys.length) {
+        await requireFocus();
+        throw new ServerBrowserOperationError({
+          tag: "PreviewAutomationExecutionError",
+          message: `Could not confirm delivery of all typed keys. ${progress()}`,
+        });
+      }
     }
   } catch (cause) {
     // Preserve the original error even if the deadline passed or the page navigated.
@@ -1551,7 +1630,7 @@ export const press = async (
       detail: { reason },
     });
   }
-  await page.keyboard.press([...(input.modifiers ?? []), input.key].join("+"));
+  await pressKey(page, [...(input.modifiers ?? []), input.key].join("+"));
 };
 
 export const scroll = async (page: Page, input: PreviewAutomationScrollInput, timeout: number) => {

@@ -303,6 +303,47 @@ describe("server browser element refs", () => {
     );
   });
 
+  it("keeps literal text in order when Chromium acknowledges keys without delivering them", async () => {
+    await page.setContent('<input id=title value="old"><input id=search value="[]">');
+    await cdp.send("Input.setIgnoreInputEvents", { ignore: true });
+
+    const text = "239 · Antes · Cambio de número";
+    await ServerBrowserPage.type(page, { selector: "#title", text, clear: true });
+    expect(await page.locator("#title").inputValue()).toBe(text);
+
+    await page.evaluate("search.focus(); search.setSelectionRange(1, 1)");
+    await ServerBrowserPage.type(page, { text: "Rincón" });
+    expect(await page.locator("#search").inputValue()).toBe("[Rincón]");
+
+    await ServerBrowserPage.type(page, { text: "New", clear: true });
+    expect(await page.locator("#search").inputValue()).toBe("New");
+    await ServerBrowserPage.type(page, { locator: "#title", text: "", clear: true });
+    expect(await page.locator("#title").inputValue()).toBe("");
+  });
+
+  it("reports partial key delivery without repeating accepted characters", async () => {
+    await page.setContent("<input>");
+    using _dropped = vi.spyOn(page.keyboard, "type").mockImplementationOnce(async (key) => {
+      await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key });
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key });
+    });
+    await expect(
+      ServerBrowserPage.type(page, { locator: "input", text: "123" }),
+    ).rejects.toMatchObject({
+      tag: "PreviewAutomationExecutionError",
+    });
+    expect(await page.locator("input").inputValue()).toBe("23");
+  });
+
+  it("releases modifiers after a failed shortcut so the next text is literal", async () => {
+    await page.setContent("<input>");
+    await expect(
+      ServerBrowserPage.press(page, { modifiers: ["Alt"], key: "UnknownKey" }),
+    ).rejects.toThrow("Unknown key");
+    await ServerBrowserPage.type(page, { locator: "input", text: "Rincón 42" });
+    expect(await page.locator("input").inputValue()).toBe("Rincón 42");
+  });
+
   it("types into a field that builds its value from keydown, with and without clear", async () => {
     await page.setContent(
       `<input id=a><input id=b><script>for(const f of[a,b]){f.keys="";f.onkeydown=e=>{if(e.key.length===1){e.preventDefault();f.keys+=e.key}}}</script>`,
@@ -313,8 +354,19 @@ describe("server browser element refs", () => {
     expect(await keys("#a")).toBe("girona42");
     await ServerBrowserPage.type(page, { locator: "#b", text: "girona42", clear: true });
     expect(await keys("#b")).toBe("girona42");
+    expect(await page.locator("#b").inputValue()).toBe("");
     await ServerBrowserPage.type(page, { locator: "#b", text: "a".repeat(501), clear: true });
     expect(await keys("#b")).toBe(`girona42${"a".repeat(501)}`);
+
+    // A window listener registered before the guard can hide individual event types from it.
+    await page.setContent(`<input><script>
+      for (const name of ["keydown", "beforeinput"]) addEventListener(name, e => {
+        e.stopImmediatePropagation();
+        if (e.key === "x") e.preventDefault();
+      }, true);
+    </script>`);
+    await ServerBrowserPage.type(page, { locator: "input", text: "ax" });
+    expect(await page.locator("input").inputValue()).toBe("a");
 
     await page.setContent(
       `<form onsubmit="event.preventDefault();sent.value='sent'"><label for=e>Email</label><input id=e value=old><input id=d type=date value=2020-02-02><label>Tint <input id=c type=color></label><input id=r type=range><textarea id=t></textarea><input id=sent></form>`,
