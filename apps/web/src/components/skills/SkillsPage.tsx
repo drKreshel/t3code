@@ -4,7 +4,12 @@
  * source folder is edited there, and the resync command then updates every
  * agent's copy.
  */
-import type { SkillEntry, SkillsList, SkillsProject, SkillsSettings } from "@t3tools/contracts";
+import type {
+  SkillEntry,
+  SkillsList,
+  SkillsProject,
+  SkillsSettings,
+} from "@t3tools/contracts/forkSkills";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { FolderCogIcon, RefreshCwIcon, BookOpenIcon } from "lucide-react";
 import { useState } from "react";

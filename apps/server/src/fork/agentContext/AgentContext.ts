@@ -3,12 +3,9 @@
  * thread, its provider instance, and the effective project settings, then
  * rebuilds the session-start instructions and the T3 tool list.
  */
-import {
-  AgentContextError,
-  PROVIDER_DISPLAY_NAMES,
-  type ThreadAgentContext,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { AgentContextError, type ThreadAgentContext } from "@t3tools/contracts/forkAgentContext";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Effect from "effect/Effect";

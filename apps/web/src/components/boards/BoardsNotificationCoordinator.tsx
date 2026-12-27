@@ -28,6 +28,7 @@ export function BoardsNotificationCoordinator() {
   const navigate = useNavigate();
   const previous = useRef<ReadonlyMap<string, string> | null>(null);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Raises toasts, sounds and system notifications when the server flags a ticket.
   useEffect(() => {
     if (boards.status !== "ready") return;
     const { current, added } = ticketsNewlyFlagged(previous.current, boards.snapshot);

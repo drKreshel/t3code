@@ -2,8 +2,8 @@
  * Fork: `t3-code` MCP tools for pending items. The server matches items by
  * ticket or owner chat and title, so an agent never lists items to avoid a duplicate.
  */
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import {
-  OrchestratorMcpFailure,
   PENDING_CONTEXT_MAX_LENGTH,
   PENDING_LINKS_MAX,
   PENDING_OPTIONS_MAX,
@@ -13,8 +13,8 @@ import {
   PendingItemKind,
   PendingItemPriority,
   PendingItemState,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkPending";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";

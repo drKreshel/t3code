@@ -1,4 +1,4 @@
-import type { Board, BoardViewQuery, SavedBoardView, Ticket } from "@t3tools/contracts";
+import type { Board, BoardViewQuery, SavedBoardView, Ticket } from "@t3tools/contracts/forkBoards";
 import {
   CheckIcon,
   EllipsisIcon,

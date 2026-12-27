@@ -6,7 +6,8 @@ import {
   pendingDraftAnswer,
   pendingEntryKey,
 } from "@t3tools/client-runtime/pending-items";
-import type { EnvironmentId, PendingItemDetail } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PendingItemDetail } from "@t3tools/contracts/forkPending";
 import { useState } from "react";
 
 import { toastManager } from "../ui/toast";

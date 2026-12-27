@@ -1,7 +1,8 @@
 /**
  * Turning boards into templates. Pure, so the service only stores and dispatches.
  */
-import type { Board, BoardTemplate, ColumnSpec } from "@t3tools/contracts";
+import type { BoardTemplate } from "@t3tools/contracts/forkBoardTemplates";
+import type { Board, ColumnSpec } from "@t3tools/contracts/forkBoards";
 
 /** A board's columns as template columns; moves name their target column. */
 export function templateColumnsOf(board: Board): ColumnSpec[] {

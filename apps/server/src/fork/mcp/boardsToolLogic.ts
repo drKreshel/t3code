@@ -3,16 +3,16 @@
  * do (`WEB-12`, "Testing", "the second criterion"), and these turn that into
  * ids or a message saying what exists instead.
  */
-import {
-  type Board,
-  type BoardColumn,
-  type BoardsSnapshot,
-  type BoardViewQuery,
-  type SavedBoardView,
-  type Ticket,
-  type TicketCriterion,
-  type TicketPriority,
-} from "@t3tools/contracts";
+import type {
+  Board,
+  BoardColumn,
+  BoardsSnapshot,
+  BoardViewQuery,
+  SavedBoardView,
+  Ticket,
+  TicketCriterion,
+  TicketPriority,
+} from "@t3tools/contracts/forkBoards";
 
 export type Lookup<A> =
   | { readonly ok: true; readonly value: A }

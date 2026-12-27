@@ -1,19 +1,22 @@
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { VcsListRefsInput, VcsListRefsResult } from "@t3tools/contracts/git";
 import {
-  WorktreeMcpFailure,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
-  VcsListRefsInput,
-  VcsListRefsResult,
+} from "@t3tools/contracts/orchestratorMcp";
+import {
+  WorktreeMcpFailure,
   WorktreeMcpHandoffInput,
   WorktreeMcpHandoffResult,
   WorktreeMcpStatusInput,
   WorktreeMcpStatusResult,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/worktreeMcp";
 import * as Schema from "effect/Schema";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as WorktreeMcpService from "../../WorktreeMcpService.ts";
@@ -28,7 +31,7 @@ const WorktreeToolFailure = Schema.Union([WorktreeMcpFailure, OrchestratorMcpFai
 
 const WorktreeHandoffTool = Tool.make("t3_worktree_handoff", {
   description:
-    "Move this thread, or the one named by `threadId`, into a new git worktree on a new branch, running the setup script by default. `attach:true` with an absolute `path` moves it to an existing checkout instead (see `t3_worktree_list`); the project root moves it back. Never removes a checkout. A separate agent in a worktree: `t3_thread_launch` with `workspaceStrategy`. For this thread, call last in your turn; its next turn resumes the task there. The move ends the target's live session. Another thread waits unless `continuationPrompt` is set.",
+    "Move this thread, or the one named by `threadId`, into a new git worktree on a new branch, running the setup script by default. `attach:true` with an absolute `path` moves it to an existing checkout instead (see `t3_worktree_list`); the project root moves it back. Never removes a checkout. A separate agent in a worktree: `t3_thread_launch` with `workspaceStrategy`. For this thread, call last in your turn; its next turn resumes the task there. The move ends the target's live session. Another thread waits for its next message (`t3_thread_send`).",
   parameters: WorktreeMcpHandoffInput,
   success: WorktreeMcpHandoffResult,
   failure: WorktreeToolFailure,

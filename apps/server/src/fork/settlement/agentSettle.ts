@@ -1,8 +1,8 @@
-import {
-  OrchestratorMcpFailure,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+import type {
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
 import type * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";

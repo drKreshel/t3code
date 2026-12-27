@@ -11,7 +11,8 @@ import {
   pendingDraftAnswer,
   pendingEntryKey,
 } from "@t3tools/client-runtime/pending-items";
-import type { EnvironmentId, PendingItemPriority } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PendingItemPriority } from "@t3tools/contracts/forkPending";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   CircleCheckIcon,

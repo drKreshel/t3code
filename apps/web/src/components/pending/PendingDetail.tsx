@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { type EnvironmentId, isPendingDismissal, type PendingItemDetail } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isPendingDismissal, type PendingItemDetail } from "@t3tools/contracts/forkPending";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   CheckIcon,

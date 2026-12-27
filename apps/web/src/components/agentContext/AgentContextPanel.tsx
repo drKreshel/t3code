@@ -3,16 +3,13 @@
  * does not show. The instructions T3 injects at session start, the T3 tools it
  * can call, and the skills its provider loads for this thread's folder.
  */
-import type {
-  AgentContextInstruction,
-  ScopedThreadRef,
-  ServerProvider,
-  ServerProviderSkill,
-} from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { AgentContextInstruction } from "@t3tools/contracts/forkAgentContext";
+import type { ServerProvider, ServerProviderSkill } from "@t3tools/contracts/server";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import { Link } from "@tanstack/react-router";
 import { RefreshCwIcon } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import type { ReactNode } from "react";
 
 import { useProviderWorkspaceSkillsScan, useThreadAgentContext } from "~/state/agentContext";
 import { Button } from "../ui/button";
@@ -90,6 +87,22 @@ function ItemRow(props: {
   );
 }
 
+function groupSkills(skills: ReadonlyArray<ServerProviderSkill>) {
+  const byScope = new Map<string, ServerProviderSkill[]>();
+  for (const skill of skills) {
+    const label = scopeLabel(skill.scope);
+    byScope.set(label, [...(byScope.get(label) ?? []), skill]);
+  }
+  const rank = (label: string) =>
+    SCOPE_ORDER.includes(label) ? SCOPE_ORDER.indexOf(label) : SCOPE_ORDER.length;
+  return [...byScope.entries()]
+    .toSorted(([left], [right]) => rank(left) - rank(right))
+    .map(([label, group]) => ({
+      label,
+      skills: group.toSorted((left, right) => left.name.localeCompare(right.name)),
+    }));
+}
+
 function SkillGroups({
   skills,
   projectId,
@@ -97,21 +110,7 @@ function SkillGroups({
   skills: ReadonlyArray<ServerProviderSkill>;
   projectId: string | null;
 }) {
-  const groups = useMemo(() => {
-    const byScope = new Map<string, ServerProviderSkill[]>();
-    for (const skill of skills) {
-      const label = scopeLabel(skill.scope);
-      byScope.set(label, [...(byScope.get(label) ?? []), skill]);
-    }
-    const rank = (label: string) =>
-      SCOPE_ORDER.includes(label) ? SCOPE_ORDER.indexOf(label) : SCOPE_ORDER.length;
-    return [...byScope.entries()]
-      .toSorted(([left], [right]) => rank(left) - rank(right))
-      .map(([label, group]) => ({
-        label,
-        skills: group.toSorted((left, right) => left.name.localeCompare(right.name)),
-      }));
-  }, [skills]);
+  const groups = groupSkills(skills);
   if (groups.length === 0) {
     return <p className="px-1 text-2xs text-muted-foreground">No skills found for this folder.</p>;
   }

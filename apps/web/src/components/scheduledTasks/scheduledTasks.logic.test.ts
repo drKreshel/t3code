@@ -1,11 +1,5 @@
-import {
-  MessageId,
-  ProjectId,
-  type ScheduledTask,
-  type ScheduledTaskRun,
-  ScheduledTaskId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { MessageId, ProjectId, ScheduledTaskId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScheduledTask, ScheduledTaskRun } from "@t3tools/contracts/scheduledTask";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

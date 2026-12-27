@@ -7,13 +7,13 @@ import {
   createEnvironmentRpcCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   FORK_AGENT_CONTEXT_WS_METHODS,
-  type ScopedThreadRef,
-  type ServerProvider,
   type ThreadAgentContext,
-} from "@t3tools/contracts";
-import { useCallback, useEffect, useState } from "react";
+} from "@t3tools/contracts/forkAgentContext";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { useEffect, useState } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { serverEnvironment } from "./server";
@@ -47,6 +47,7 @@ export function useThreadAgentContext(threadRef: ScopedThreadRef): {
     readonly value: AgentContextState;
   } | null>(null);
   const key = `${threadRef.environmentId}:${threadRef.threadId}:${revision}`;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Asks the server for the context while the panel is open and drops late answers.
   useEffect(() => {
     let cancelled = false;
     void read({
@@ -72,7 +73,7 @@ export function useThreadAgentContext(threadRef: ScopedThreadRef): {
       cancelled = true;
     };
   }, [key, read, threadRef.environmentId, threadRef.threadId]);
-  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  const reload = () => setRevision((value) => value + 1);
   return { state: state?.key === key ? state.value : { status: "loading" }, reload };
 }
 
@@ -91,6 +92,7 @@ export function useProviderWorkspaceSkillsScan(
   const hasSnapshot =
     cwd !== null && provider?.workspaceSnapshots?.some((snapshot) => snapshot.cwd === cwd);
   const instanceId = provider?.instanceId ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Asks the server to scan this folder; the result arrives in the provider snapshot.
   useEffect(() => {
     if (cwd === null || instanceId === null || hasSnapshot) return;
     void refreshProviders({

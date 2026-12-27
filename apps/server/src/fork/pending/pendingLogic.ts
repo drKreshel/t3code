@@ -2,7 +2,7 @@
  * Pure rules for pending items: how titles match, how options are checked,
  * and the messages an owner chat receives. The service applies them to rows.
  */
-import type { PendingItemOption, PendingItemState } from "@t3tools/contracts";
+import type { PendingItemOption, PendingItemState } from "@t3tools/contracts/forkPending";
 
 /** Lower case, accents and punctuation removed, spaces collapsed: "Choose the Café!" → "choose the cafe". */
 export function titleKeyOf(title: string): string {

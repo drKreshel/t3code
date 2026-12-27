@@ -4,7 +4,7 @@
  */
 import { Editor, type EditorChangeEvent, type EditorFactory } from "@pierre/diffs/edit";
 import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { DiffWorkerPoolProvider } from "~/components/DiffWorkerPoolProvider";
@@ -22,7 +22,7 @@ const createSkillEditor: EditorFactory<undefined, undefined> = (
 ) => new Editor(editorType, options, editStateKey);
 
 export function SkillPreview(props: { readonly path: string; readonly text: string }) {
-  const { fields, body } = useMemo(() => splitFrontmatter(props.text), [props.text]);
+  const { fields, body } = splitFrontmatter(props.text);
   const directory = props.path.slice(0, Math.max(props.path.lastIndexOf("/"), 0)) || "/";
   return (
     <ScrollArea className="min-h-0 flex-1">

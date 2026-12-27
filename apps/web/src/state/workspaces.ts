@@ -10,8 +10,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   FORK_WORKSPACES_WS_METHODS,
   type ProjectRepos,
   type TicketWorkspace,
@@ -20,10 +20,11 @@ import {
   type WorkspacesCommand,
   type WorkspacesCommandResult,
   type WorkspacesSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkWorkspaces";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { useCallback, useEffect, useState } from "react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import { useEffect, useState } from "react";
 
 import { toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -110,25 +111,22 @@ export function useWorkspacesDispatch(): (
 > {
   const environmentId = usePrimaryEnvironmentId();
   const dispatch = useAtomCommand(workspacesEnvironment.dispatch, { reportFailure: false });
-  return useCallback(
-    async (command, options) => {
-      if (environmentId === null) return undefined;
-      const result = await dispatch({ environmentId, input: command });
-      if (result._tag === "Success") return { ok: true, result: result.value };
-      if (isAtomCommandInterrupted(result)) return undefined;
-      const error = squashAtomCommandFailure(result);
-      const message = errorMessage(error);
-      const code =
-        typeof error === "object" && error !== null && "code" in error
-          ? String((error as { readonly code: unknown }).code)
-          : null;
-      if (!options?.quiet) {
-        toastManager.add({ type: "error", title: "Workspace change failed", description: message });
-      }
-      return { ok: false, code, message };
-    },
-    [dispatch, environmentId],
-  );
+  return async (command, options) => {
+    if (environmentId === null) return undefined;
+    const result = await dispatch({ environmentId, input: command });
+    if (result._tag === "Success") return { ok: true, result: result.value };
+    if (isAtomCommandInterrupted(result)) return undefined;
+    const error = squashAtomCommandFailure(result);
+    const message = errorMessage(error);
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { readonly code: unknown }).code)
+        : null;
+    if (!options?.quiet) {
+      toastManager.add({ type: "error", title: "Workspace change failed", description: message });
+    }
+    return { ok: false, code, message };
+  };
 }
 
 /** What a project folder is and the repos in it; null while loading or unknown. */
@@ -138,6 +136,7 @@ export function useProjectRepos(projectKey: string | null): ProjectRepos | null 
   const [repos, setRepos] = useState<{ readonly key: string; readonly value: ProjectRepos } | null>(
     null,
   );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Asks the server which repos the folder holds and drops late answers.
   useEffect(() => {
     if (environmentId === null || projectKey === null) return;
     let cancelled = false;

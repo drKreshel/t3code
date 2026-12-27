@@ -14,3 +14,6 @@ Each chat has pins that the user reads at a glance beside the chat and on its ti
 <t3_pending>
 When the user must decide, approve, or check something that does not block this chat, leave it as a pending item with upsert_pending_item instead of a list in a message or a pin note. The user answers on the Pending page, and the answer comes back here as a message that starts with "Pending · the user answered": act on it, then record what you did with close_pending_item. Answer "Pending · the user asks about an item" with reply_pending_item. When you cannot continue at all without the user, use request_human instead.
 </t3_pending>`;
+
+/** The sections above, in order, so an echoed prompt is still recognized as T3's own text. */
+export const FORK_INSTRUCTION_TAGS = ["t3_boards", "t3_terminals", "t3_chat_pins", "t3_pending"];

@@ -8,7 +8,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   type Board,
-  OrganizingIconOverride,
   BoardsCommandError,
   type BoardsCommand,
   type BoardsCommandErrorCode,
@@ -22,7 +21,8 @@ import {
   type TicketFlag,
   TicketFlag as TicketFlagSchema,
   type TicketPriority,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkBoards";
+import { OrganizingIconOverride } from "@t3tools/contracts/forkOrganizingIcon";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

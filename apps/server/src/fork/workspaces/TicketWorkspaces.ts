@@ -3,10 +3,9 @@
  * branch; other setup is left to the project's setup script. A multi-repo folder
  * is mirrored, with its other top-level entries linked in.
  */
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
-  type OrchestrationProjectShell,
   type ProjectRepos,
-  ProjectId,
   type TicketWorkspace,
   type TicketWorkspaceRepo,
   TicketWorkspaceRepo as TicketWorkspaceRepoSchema,
@@ -17,7 +16,8 @@ import {
   type WorkspacesCommandResult,
   type WorkspacesSnapshot,
   WorkspaceScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkWorkspaces";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import {
   resolveProjectFileBackedSetting,
   resolveProjectSettings,
@@ -165,7 +165,9 @@ const make = Effect.gen(function* () {
     const mode = resolveProjectSettings(settings, project.id, project).settings
       .defaultThreadEnvMode;
     if (mode !== null) return mode;
-    const file = yield* projectFiles.load(project.workspaceRoot);
+    const file = yield* projectFiles
+      .load(project.workspaceRoot)
+      .pipe(Effect.mapError((error) => fail("storage", error.message)));
     return resolveProjectFileBackedSetting("defaultThreadEnvMode", null, Option.getOrNull(file))
       .value;
   });
@@ -275,7 +277,7 @@ const make = Effect.gen(function* () {
       .hasCommit({ cwd: repoRoot, refName: `refs/heads/${branch}` })
       .pipe(Effect.orElseSucceed(() => false));
     if (branchExists) {
-      yield* git.pruneWorktrees({ cwd: repoRoot }).pipe(Effect.ignore);
+      yield* git.pruneWorktrees({ cwd: repoRoot, path: worktreePath, branch }).pipe(Effect.ignore);
       yield* git
         .createWorktree({ cwd: repoRoot, refName: branch, path: worktreePath })
         .pipe(

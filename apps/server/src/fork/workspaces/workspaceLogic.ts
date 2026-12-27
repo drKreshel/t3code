@@ -1,5 +1,5 @@
 /** Pure pieces of ticket workspaces: resolving layered rules and naming things. */
-export { planWorkspace, type PlannedRepo } from "@t3tools/contracts";
+export { planWorkspace, type PlannedRepo } from "@t3tools/contracts/forkWorkspaces";
 
 /** `ST-12` → `st-12`: the workspace folder name. */
 export function ticketSlug(ticketKey: string): string {

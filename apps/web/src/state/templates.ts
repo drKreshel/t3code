@@ -10,15 +10,15 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   type BoardTemplate,
-  type EnvironmentId,
   FORK_TEMPLATES_WS_METHODS,
   type TemplatesCommand,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkBoardTemplates";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { useCallback } from "react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import { toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -67,24 +67,21 @@ export function useTemplatesDispatch(): (
 ) => Promise<string | null | undefined> {
   const environmentId = usePrimaryEnvironmentId();
   const dispatch = useAtomCommand(templatesEnvironment.dispatch, { reportFailure: false });
-  return useCallback(
-    async (command: TemplatesCommand) => {
-      if (environmentId === null) return undefined;
-      const result = await dispatch({ environmentId, input: command });
-      if (result._tag === "Success") return result.value.id;
-      if (!isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add({
-          type: "error",
-          title: "Template change failed",
-          description:
-            typeof error === "object" && error !== null && "message" in error
-              ? String((error as { readonly message: unknown }).message)
-              : "An error occurred.",
-        });
-      }
-      return undefined;
-    },
-    [dispatch, environmentId],
-  );
+  return async (command: TemplatesCommand) => {
+    if (environmentId === null) return undefined;
+    const result = await dispatch({ environmentId, input: command });
+    if (result._tag === "Success") return result.value.id;
+    if (!isAtomCommandInterrupted(result)) {
+      const error = squashAtomCommandFailure(result);
+      toastManager.add({
+        type: "error",
+        title: "Template change failed",
+        description:
+          typeof error === "object" && error !== null && "message" in error
+            ? String((error as { readonly message: unknown }).message)
+            : "An error occurred.",
+      });
+    }
+    return undefined;
+  };
 }

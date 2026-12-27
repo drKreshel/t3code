@@ -3,16 +3,12 @@
  * the same ids so a rerun updates instead of duplicating. Past one-offs are
  * dropped; the automation tables are dropped once everything has moved.
  */
-import {
-  DEFAULT_MODEL,
-  ModelSelection,
-  ProjectId,
-  ProviderInstanceId,
-  ProviderInteractionMode,
-  RuntimeMode,
-  ScheduledTaskId,
-  type ScheduledTaskUpsertSchedule,
-} from "@t3tools/contracts";
+import { ProjectId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_MODEL } from "@t3tools/contracts/model";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ScheduledTaskUpsertSchedule } from "@t3tools/contracts/scheduledTask";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

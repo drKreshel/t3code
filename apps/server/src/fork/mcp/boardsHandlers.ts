@@ -1,16 +1,14 @@
+import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type Board,
   BoardsCommandError,
-  CommandId,
-  type TicketWorkspace,
   type BoardsCommand,
   type BoardsSnapshot,
-  type OrchestrationV2ThreadShell,
   normalizeTicketTag,
-  ProjectId,
-  ThreadId,
   type Ticket,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkBoards";
+import type { TicketWorkspace } from "@t3tools/contracts/forkWorkspaces";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";

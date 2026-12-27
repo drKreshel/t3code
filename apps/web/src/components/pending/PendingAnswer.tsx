@@ -1,5 +1,5 @@
 import { PENDING_OTHER_CHOICE } from "@t3tools/client-runtime/pending-items";
-import { PENDING_TEXT_MAX_LENGTH, type PendingItemDetail } from "@t3tools/contracts";
+import { PENDING_TEXT_MAX_LENGTH, type PendingItemDetail } from "@t3tools/contracts/forkPending";
 import {
   CheckIcon,
   CircleSlashIcon,

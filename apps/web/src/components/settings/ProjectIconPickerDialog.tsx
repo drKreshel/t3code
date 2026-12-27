@@ -1,10 +1,7 @@
 import { deriveProjectIdentity } from "../../projectIdentity";
 import { textDirection } from "~/textDirection";
-import type {
-  OrganizingIconOverride,
-  ProjectIconColor,
-  ProjectIconOverride,
-} from "@t3tools/contracts";
+import type { OrganizingIconOverride } from "@t3tools/contracts/forkOrganizingIcon";
+import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts/project";
 import { T, useGT, useMessages } from "gt-react";
 import { SearchIcon } from "lucide-react";
 import { createElement, useRef, useState, type KeyboardEvent, type ReactNode } from "react";

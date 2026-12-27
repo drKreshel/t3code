@@ -1,4 +1,4 @@
-import { normalizeTicketTag, type Ticket } from "@t3tools/contracts";
+import { normalizeTicketTag, type Ticket } from "@t3tools/contracts/forkBoards";
 import { PlusIcon, TagIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 

@@ -4,7 +4,7 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { type TicketComment, type TicketEvent, type TicketPriority } from "@t3tools/contracts";
+import type { TicketComment, TicketEvent, TicketPriority } from "@t3tools/contracts/forkBoards";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArchiveIcon,
@@ -33,7 +33,8 @@ import {
 import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import { useBoardsDispatch, useTicketDetail } from "../../state/boards";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { useMessages } from "gt-react";
 import ChatMarkdown from "../ChatMarkdown";
 import { resolveThreadStatusPill } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
@@ -565,6 +566,7 @@ function SessionsSection({
   readonly view: TicketView;
   readonly readOnly: boolean;
 }) {
+  const messages = useMessages();
   const dispatch = useBoardsDispatch();
   const startSession = useStartTicketSession();
   const knownKeys = new Set(view.threads.map((thread) => threadKeyOf(thread)));
@@ -629,7 +631,7 @@ function SessionsSection({
                   <span className={cn("shrink-0 text-xs", status.colorClass)}>{status.label}</span>
                 ) : null}
                 <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                  {formatRelativeTimeLabel(thread.updatedAt)}
+                  {formatRelativeTimeLabel(thread.updatedAt, messages)}
                 </span>
                 {!readOnly ? (
                   <span className="opacity-0 group-hover/session:opacity-100 focus-within:opacity-100">
@@ -683,6 +685,7 @@ function CommentsSection({
   readonly loading: boolean;
   readonly readOnly: boolean;
 }) {
+  const messages = useMessages();
   const dispatch = useBoardsDispatch();
   const [body, setBody] = useState("");
   const [isHandoff, setIsHandoff] = useState(false);
@@ -722,7 +725,9 @@ function CommentsSection({
                   <span className="shrink-0 font-medium text-foreground">
                     {commentAuthorLabel(comment.author, threadTitleByKey)}
                   </span>
-                  <span className="shrink-0">{formatRelativeTimeLabel(comment.createdAt)}</span>
+                  <span className="shrink-0">
+                    {formatRelativeTimeLabel(comment.createdAt, messages)}
+                  </span>
                   {comment.editedAt !== null ? <span className="shrink-0">edited</span> : null}
                   {comment.isHandoff ? (
                     <Badge variant="info" size="sm">
@@ -865,6 +870,7 @@ function FoldedCard({
 }
 
 function TimelineSection({ events }: { readonly events: ReadonlyArray<TicketEvent> }) {
+  const messages = useMessages();
   if (events.length === 0) return null;
   return (
     <section className="flex flex-col gap-2">
@@ -879,7 +885,7 @@ function TimelineSection({ events }: { readonly events: ReadonlyArray<TicketEven
               {describeTicketEvent(event).replace(/^./, (first) => first.toLowerCase())}
             </span>
             <span className="shrink-0 text-xs text-muted-foreground">
-              {formatRelativeTimeLabel(event.createdAt)}
+              {formatRelativeTimeLabel(event.createdAt, messages)}
             </span>
           </li>
         ))}
@@ -1071,6 +1077,7 @@ function TicketProperties({
   readonly viewById: ReadonlyMap<string, TicketView>;
   readonly readOnly: boolean;
 }) {
+  const messages = useMessages();
   const dispatch = useBoardsDispatch();
   const lookupProject = useProjectLookup();
   const pickProjectKey = usePickProjectKey();
@@ -1265,8 +1272,8 @@ function TicketProperties({
       </PropertyRow>
       <PropertyRow label="Dates">
         <p className="text-xs text-muted-foreground">
-          Created {formatRelativeTimeLabel(ticket.createdAt)}, updated{" "}
-          {formatRelativeTimeLabel(ticket.updatedAt)}
+          Created {formatRelativeTimeLabel(ticket.createdAt, messages)}, updated{" "}
+          {formatRelativeTimeLabel(ticket.updatedAt, messages)}
         </p>
       </PropertyRow>
       {view.board.archivedAt === null ? (

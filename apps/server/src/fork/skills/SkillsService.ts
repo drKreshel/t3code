@@ -4,14 +4,14 @@
  * resync command for personal skills in `fork_settings`.
  */
 import {
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderInstanceId,
   type SkillFile,
   SkillsError,
   type SkillSaveResult,
   type SkillsList,
   SkillsSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSkills";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -174,13 +174,12 @@ const make = Effect.gen(function* () {
   const read: SkillsService["Service"]["read"] = Effect.fn("SkillsService.read")(
     function* (filePath) {
       const resolved = yield* skillFile(filePath);
-      const content = yield* fileSystem
-        .readFileString(resolved)
-        .pipe(
-          Effect.mapError(
-            () => new SkillsError({ code: "not-found", message: `Could not read ${resolved}.` }),
-          ),
-        );
+      const content = yield* fileSystem.readFileString(resolved).pipe(
+        Effect.tapError((cause) => Effect.logWarning("Could not read a skill file.", { cause })),
+        Effect.mapError(
+          () => new SkillsError({ code: "not-found", message: `Could not read ${resolved}.` }),
+        ),
+      );
       return { path: resolved, content };
     },
   );

@@ -1,7 +1,8 @@
-import { EnvironmentId, ThreadId, type ThreadPins } from "@t3tools/contracts";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadPins } from "@t3tools/contracts/forkThreadPins";
+import { expect, it, vi } from "vite-plus/test";
+
+import { act, render } from "../../../test/render";
 
 vi.mock("../../state/entities", () => ({
   useProject: () => null,
@@ -37,55 +38,45 @@ const pins: ThreadPins = {
   ],
 };
 
-let root: Root;
-let container: HTMLDivElement;
-
-beforeEach(() => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+const resetCollapsedNotes = (): Disposable => ({
+  [Symbol.dispose]: () => useUiStateStore.setState({ collapsedThreadPinNoteKeys: [] }),
 });
 
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-  useUiStateStore.setState({ collapsedThreadPinNoteKeys: [] });
-  vi.unstubAllGlobals();
-});
-
-function render() {
-  return act(async () =>
-    root.render(
-      <ThreadPinsContent
-        threadRef={threadRef}
-        pins={pins}
-        onOpenFile={vi.fn()}
-        onOpenUrl={vi.fn()}
-      />,
-    ),
+const renderPins = () =>
+  render(
+    <ThreadPinsContent
+      threadRef={threadRef}
+      pins={pins}
+      onOpenFile={vi.fn()}
+      onOpenUrl={vi.fn()}
+    />,
   );
-}
 
-const noteBodies = () => container.querySelectorAll("[data-thread-pin-note-body]");
-const toggle = (label: string) =>
+const noteBodies = (container: HTMLElement) =>
+  container.querySelectorAll("[data-thread-pin-note-body]");
+const toggle = (container: HTMLElement, label: string) =>
   container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
 
 it("remembers a collapsed pinned note when the chat view remounts", async () => {
-  await render();
-  expect(noteBodies()).toHaveLength(1);
-  expect(container.querySelectorAll('[data-note-markdown="Agent one is running"]')).toHaveLength(1);
+  using _collapsedNotes = resetCollapsedNotes();
+  {
+    await using screen = await renderPins();
+    const { container } = screen;
+    expect(noteBodies(container)).toHaveLength(1);
+    expect(container.querySelectorAll('[data-note-markdown="Agent one is running"]')).toHaveLength(
+      1,
+    );
 
-  await act(async () => toggle("Collapse Delivery map").click());
-  expect(noteBodies()).toHaveLength(0);
-  expect(toggle("Expand Delivery map").getAttribute("aria-expanded")).toBe("false");
+    await act(() => toggle(container, "Collapse Delivery map").click());
+    expect(noteBodies(container)).toHaveLength(0);
+    expect(toggle(container, "Expand Delivery map").getAttribute("aria-expanded")).toBe("false");
+  }
 
-  await act(async () => root.unmount());
-  root = createRoot(container);
-  await render();
-  expect(noteBodies()).toHaveLength(0);
-  expect(toggle("Expand Delivery map").getAttribute("aria-expanded")).toBe("false");
+  await using screen = await renderPins();
+  const { container } = screen;
+  expect(noteBodies(container)).toHaveLength(0);
+  expect(toggle(container, "Expand Delivery map").getAttribute("aria-expanded")).toBe("false");
 
-  await act(async () => toggle("Expand Delivery map").click());
-  expect(noteBodies()).toHaveLength(1);
+  await act(() => toggle(container, "Expand Delivery map").click());
+  expect(noteBodies(container)).toHaveLength(1);
 });

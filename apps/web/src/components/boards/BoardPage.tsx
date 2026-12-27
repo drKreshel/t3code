@@ -19,7 +19,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { Board, BoardColumn, BoardViewQuery } from "@t3tools/contracts";
+import type { Board, BoardColumn, BoardViewQuery } from "@t3tools/contracts/forkBoards";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,

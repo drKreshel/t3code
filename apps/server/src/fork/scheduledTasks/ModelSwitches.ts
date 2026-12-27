@@ -5,7 +5,7 @@
  * changed, its next run carries that model once, switching the thread; later runs
  * follow the thread again, so whichever change came last wins.
  */
-import type { ScheduledTaskId } from "@t3tools/contracts";
+import type { ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

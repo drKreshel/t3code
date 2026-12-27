@@ -8,14 +8,14 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
   type ScheduledTask,
   type ScheduledTaskRun,
   type ScheduledTaskRunState,
   ScheduledTaskRunState as ScheduledTaskRunStates,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 import { Link } from "@tanstack/react-router";
 import { PauseIcon, PencilIcon, PlayIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";

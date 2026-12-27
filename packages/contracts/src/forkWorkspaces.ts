@@ -1,12 +1,6 @@
 /**
- * Ticket workspaces (fork feature): a ticket's chats either work in the
- * project's own checkout or in a folder of their own. For a project that is
- * one git repo, that folder is a worktree; for a project folder holding
- * several repos, it holds a worktree (or a link to the main checkout) per
- * included repo. Which repos, how they are checked out, and the branch they
- * start from come from rules set per board and ticket, the ticket's
- * overriding the board's; with neither, a single repo follows the project's
- * Workspace setting.
+ * Ticket workspaces (fork feature): a ticket's chats work in the project's checkout or in a
+ * folder with a worktree per included repo. The ticket's rules override the board's.
  */
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
@@ -175,14 +169,8 @@ export interface PlannedRepo {
 }
 
 /**
- * The repos a ticket's workspace holds, with their checkout and start branch.
- * Layers apply in order (board, ticket): a layer's defaults apply to every
- * repo, then its per-repo rules; a later layer overrides an earlier one field
- * by field.
- *
- * Without rules, a single-repo project follows its Workspace setting and a
- * folder of repos gets nothing: a folder can hold many repos, and a ticket
- * should only carry the ones it works on.
+ * Layers apply in order (board, ticket), the later one winning field by field. Without rules, a
+ * folder of repos gets nothing: it can hold many, and a ticket should carry only its own.
  */
 export function planWorkspace(
   project: ProjectRepos,

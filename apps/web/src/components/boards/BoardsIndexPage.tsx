@@ -1,14 +1,15 @@
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { Link } from "@tanstack/react-router";
-import type { Board } from "@t3tools/contracts";
+import type { Board } from "@t3tools/contracts/forkBoards";
 import { OrganizingIcon } from "../OrganizingIcon";
 import { ArchiveRestoreIcon, PinIcon, SquareKanbanIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { useBoardsDispatch } from "../../state/boards";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { useMessages } from "gt-react";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
@@ -149,6 +150,7 @@ function BoardRow({
   readonly board: Board;
   readonly views: ReadonlyMap<string, TicketView>;
 }) {
+  const messages = useMessages();
   const dispatch = useBoardsDispatch();
   const lookupProject = useProjectLookup();
   const project = lookupProject(board.defaultProjectKey);
@@ -193,7 +195,7 @@ function BoardRow({
             </Badge>
           ) : null}
           <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-            {formatRelativeTimeLabel(lastActivity)}
+            {formatRelativeTimeLabel(lastActivity, messages)}
           </span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

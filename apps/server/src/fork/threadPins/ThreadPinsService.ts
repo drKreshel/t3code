@@ -5,14 +5,14 @@
  * reload its whole (small) pin set.
  */
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   THREAD_PINS_MAX,
-  type ThreadId,
   type ThreadPins,
   type ThreadPinsCommand,
   ThreadPinsError,
   type ThreadPinsErrorCode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkThreadPins";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

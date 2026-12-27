@@ -1,4 +1,4 @@
-import type { Board, BoardViewQuery } from "@t3tools/contracts";
+import type { Board, BoardViewQuery } from "@t3tools/contracts/forkBoards";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, ExternalLinkIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";

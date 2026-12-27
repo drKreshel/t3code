@@ -4,13 +4,9 @@
  * agents (a synced personal skill is copied into each agent's folder), so it
  * is keyed by name; a project skill is keyed by its project and name.
  */
-import type {
-  ProjectId,
-  ServerProviderSkill,
-  SkillEntry,
-  SkillLoad,
-  SkillScope,
-} from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { SkillEntry, SkillLoad, SkillScope } from "@t3tools/contracts/forkSkills";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 
 export interface SkillScan {
   readonly providerName: string;

@@ -13,8 +13,8 @@ import {
   type SkillSaveResult,
   type SkillsList,
   type SkillsSettings,
-} from "@t3tools/contracts";
-import { useCallback, useEffect, useState } from "react";
+} from "@t3tools/contracts/forkSkills";
+import { useEffect, useState } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { usePrimaryEnvironmentId } from "./environments";
@@ -74,6 +74,7 @@ export function useSkillsList(): {
     readonly revision: number;
     readonly value: Loadable<SkillsList>;
   } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Asks the server to scan skills while the page is open and drops late answers.
   useEffect(() => {
     if (environmentId === null) return;
     let cancelled = false;
@@ -97,7 +98,7 @@ export function useSkillsList(): {
       cancelled = true;
     };
   }, [environmentId, revision, run]);
-  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  const reload = () => setRevision((value) => value + 1);
   return {
     list: list !== null && list.revision === revision ? list.value : { status: "loading" },
     reload,
@@ -117,6 +118,7 @@ export function useSkillFile(path: string | null): {
     readonly value: Loadable<SkillFile>;
   } | null>(null);
   const key = `${path}:${revision}`;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reads the file from the server while it is open and drops late answers.
   useEffect(() => {
     if (environmentId === null || path === null) return;
     let cancelled = false;
@@ -140,7 +142,7 @@ export function useSkillFile(path: string | null): {
       cancelled = true;
     };
   }, [environmentId, key, path, run]);
-  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  const reload = () => setRevision((value) => value + 1);
   if (path === null) return { file: null, reload };
   return { file: file !== null && file.key === key ? file.value : { status: "loading" }, reload };
 }
@@ -153,37 +155,31 @@ export function useSkillsCommands(): {
   const save = useAtomCommand(skillsEnvironment.save, { reportFailure: false });
   const saveSettings = useAtomCommand(skillsEnvironment.saveSettings, { reportFailure: false });
   return {
-    save: useCallback(
-      async (file) => {
-        if (environmentId === null) return { ok: false, message: "No server is connected." };
-        const result = await save({ environmentId, input: file });
-        return result._tag === "Success"
-          ? { ok: true, value: result.value }
-          : {
-              ok: false,
-              message: failureMessage(
-                squashAtomCommandFailure(result),
-                "The skill could not be saved.",
-              ),
-            };
-      },
-      [environmentId, save],
-    ),
-    saveSettings: useCallback(
-      async (settings) => {
-        if (environmentId === null) return { ok: false, message: "No server is connected." };
-        const result = await saveSettings({ environmentId, input: settings });
-        return result._tag === "Success"
-          ? { ok: true, value: result.value }
-          : {
-              ok: false,
-              message: failureMessage(
-                squashAtomCommandFailure(result),
-                "Settings could not be saved.",
-              ),
-            };
-      },
-      [environmentId, saveSettings],
-    ),
+    save: async (file) => {
+      if (environmentId === null) return { ok: false, message: "No server is connected." };
+      const result = await save({ environmentId, input: file });
+      return result._tag === "Success"
+        ? { ok: true, value: result.value }
+        : {
+            ok: false,
+            message: failureMessage(
+              squashAtomCommandFailure(result),
+              "The skill could not be saved.",
+            ),
+          };
+    },
+    saveSettings: async (settings) => {
+      if (environmentId === null) return { ok: false, message: "No server is connected." };
+      const result = await saveSettings({ environmentId, input: settings });
+      return result._tag === "Success"
+        ? { ok: true, value: result.value }
+        : {
+            ok: false,
+            message: failureMessage(
+              squashAtomCommandFailure(result),
+              "Settings could not be saved.",
+            ),
+          };
+    },
   };
 }

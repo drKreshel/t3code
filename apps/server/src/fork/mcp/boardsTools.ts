@@ -3,18 +3,17 @@
  * boards through these, never through `fork.sqlite`: writes go through
  * BoardsService, so open windows update live and the timeline records the chat.
  */
+import { PositiveInt, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import {
   BoardColumnColor,
-  OrganizingIconOverride,
   BoardKey,
   BoardsCommandError,
   BoardViewSortKey,
-  OrchestratorMcpFailure,
-  PositiveInt,
   TicketPriority,
   TicketTag,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkBoards";
+import { OrganizingIconOverride } from "@t3tools/contracts/forkOrganizingIcon";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";

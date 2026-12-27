@@ -1,4 +1,4 @@
-import { EnvironmentId, MessageId, RunId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { LegendListRef } from "@legendapp/list/react";
 import { type ComponentProps, useRef, useState } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -72,7 +72,9 @@ function FollowedTimeline({
     routeThreadKey,
     activeThreadKey: routeThreadKey,
     isServerThread: false,
-    serverProjection: null,
+    detailLoaded: false,
+    conversationRows: [],
+    workRows: [],
     threadStatus: "live",
     activeActivityRun: null,
     activeRunningTurnId: null,

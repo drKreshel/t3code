@@ -3,7 +3,7 @@
  * A row opens the task's own page with its runs. Creating opens upstream's
  * editor, so Settings → Scheduled Tasks stays the same.
  */
-import type { ScheduledTask } from "@t3tools/contracts";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { PlusIcon, SettingsIcon } from "lucide-react";
 import { useState } from "react";

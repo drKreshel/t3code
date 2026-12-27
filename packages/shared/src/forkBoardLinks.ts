@@ -1,4 +1,4 @@
-import { BoardKey } from "@t3tools/contracts";
+import { BoardKey } from "@t3tools/contracts/forkBoards";
 import * as Schema from "effect/Schema";
 
 const isBoardKey = Schema.is(BoardKey);

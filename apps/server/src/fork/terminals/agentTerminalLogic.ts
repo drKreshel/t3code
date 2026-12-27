@@ -4,7 +4,7 @@
  * the user can watch, and only start or stop terminals carrying that prefix.
  * Reading reaches every terminal of the thread, including the user's `term-N`.
  */
-import type { TerminalSummary } from "@t3tools/contracts";
+import type { TerminalSummary } from "@t3tools/contracts/terminal";
 
 const AGENT_TERMINAL_PREFIX = "agent-";
 const AGENT_TERMINAL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;

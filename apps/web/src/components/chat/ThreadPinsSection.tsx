@@ -1,4 +1,5 @@
-import type { ScopedThreadRef, ThreadPins } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadPins } from "@t3tools/contracts/forkThreadPins";
 
 import { useOpenLink } from "../../browser/useOpenLink";
 import { useRightPanelStore } from "../../rightPanelStore";

@@ -1,5 +1,9 @@
 /** Searching, filtering, and sorting the Scheduled Tasks list and a task's runs. Pure, so the pages stay dumb. */
-import type { ScheduledTask, ScheduledTaskRun, ScheduledTaskRunState } from "@t3tools/contracts";
+import type {
+  ScheduledTask,
+  ScheduledTaskRun,
+  ScheduledTaskRunState,
+} from "@t3tools/contracts/scheduledTask";
 
 export interface Sort<Key extends string> {
   readonly key: Key;

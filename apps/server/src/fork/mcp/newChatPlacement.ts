@@ -3,7 +3,8 @@
  * joins no ticket. t3_thread_launch, create_threads, and delegate_task check
  * the placement before creating a chat, so a wrong ticket key creates nothing.
  */
-import { OrchestratorMcpFailure, type ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts";
+import { type ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

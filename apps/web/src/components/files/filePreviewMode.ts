@@ -1,9 +1,6 @@
-import type {
-  AssetResource,
-  ProjectFileFailure,
-  ProjectReadFileError,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { AssetResource } from "@t3tools/contracts/assets";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProjectFileFailure, ProjectReadFileError } from "@t3tools/contracts/project";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
 import { stripRepeatedWorkspacePrefix } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { isHostPath, workspaceRelativeFilePath } from "@t3tools/shared/path";
@@ -15,6 +12,9 @@ export function resolveFilePreviewPath(path: string | null, cwd: string): string
   if (path === null) return null;
   return path === "." || workspaceRelativeFilePath(path, cwd) === "." ? null : path;
 }
+
+export const RENDER_MARKDOWN_STORAGE_KEY = "t3code.renderMarkdown";
+export const RENDER_MARKDOWN_IN_DIALOG_STORAGE_KEY = "t3code.renderMarkdownInDialog";
 
 // Paths stored relative to an enclosing folder (a project root holding its own
 // worktrees, or a tab opened before the chat moved) repeat the cwd's tail.

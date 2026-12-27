@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import type { BoardsCommand, BoardsSnapshot, OrganizingIconOverride } from "@t3tools/contracts";
+import type { BoardsCommand, BoardsSnapshot } from "@t3tools/contracts/forkBoards";
+import type { OrganizingIconOverride } from "@t3tools/contracts/forkOrganizingIcon";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

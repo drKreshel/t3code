@@ -4,11 +4,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 
 /**
- * Classifies a checkout an agent asks to bind: `"root"` for the project's own
- * workspace, `"worktree"` for another of the project's git worktrees, `null`
- * for anything else. Binding only listed worktrees keeps an agent from being
- * pointed at an arbitrary directory on the machine. Paths compare after
- * resolving symlinks.
+ * `null` means neither the project's workspace nor one of its git worktrees. Binding only
+ * listed worktrees keeps an agent from being pointed at an arbitrary directory.
  */
 export const classifyProjectCheckout = Effect.fn("git.classifyProjectCheckout")(function* (
   workspaceRoot: string,

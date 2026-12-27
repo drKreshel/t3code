@@ -10,15 +10,16 @@ import {
   squashAtomCommandFailure,
   isAtomCommandInterrupted,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   FORK_BOARDS_WS_METHODS,
   type BoardsCommand,
   type BoardsSnapshot,
-  type EnvironmentId,
   type TicketDetail,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkBoards";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import { toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";

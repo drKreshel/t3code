@@ -2,9 +2,12 @@
  * Fork: rebuilds what a thread's agent receives at session start that the chat
  * does not show, from the same builders the adapters use.
  */
-import type { AgentContextInstruction, AgentContextTool } from "@t3tools/contracts";
+import type {
+  AgentContextInstruction,
+  AgentContextTool,
+} from "@t3tools/contracts/forkAgentContext";
 import * as Context from "effect/Context";
-import { Tool } from "effect/ai";
+import * as Tool from "effect/ai/Tool";
 
 import { claudeSystemPromptAppend } from "../../orchestration-v2/Adapters/ClaudeAdapter.ts";
 import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";

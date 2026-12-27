@@ -1,4 +1,4 @@
-import type { Board, BoardsSnapshot, Ticket } from "@t3tools/contracts";
+import type { Board, BoardsSnapshot, Ticket } from "@t3tools/contracts/forkBoards";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

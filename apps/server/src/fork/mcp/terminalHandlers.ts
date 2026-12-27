@@ -1,4 +1,5 @@
-import { OrchestratorMcpFailure, type ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

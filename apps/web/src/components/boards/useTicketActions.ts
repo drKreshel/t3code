@@ -6,8 +6,8 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
-import { useCallback } from "react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
 import { openCommandPalette } from "../../commandPaletteBus";
 import { useComposerDraftStore } from "../../composerDraftStore";
@@ -23,18 +23,15 @@ import type { TicketView } from "./useBoardsModel";
 /** Resolves a stored scoped project key to a project this client still has. */
 export function useProjectLookup(): (key: string | null) => EnvironmentProject | null {
   const projects = useProjects();
-  return useCallback(
-    (key) => {
-      const ref = key === null ? null : parseScopedProjectKey(key);
-      if (!ref) return null;
-      return (
-        projects.find(
-          (project) => project.environmentId === ref.environmentId && project.id === ref.projectId,
-        ) ?? null
-      );
-    },
-    [projects],
-  );
+  return (key) => {
+    const ref = key === null ? null : parseScopedProjectKey(key);
+    if (!ref) return null;
+    return (
+      projects.find(
+        (project) => project.environmentId === ref.environmentId && project.id === ref.projectId,
+      ) ?? null
+    );
+  };
 }
 
 /**
@@ -58,18 +55,15 @@ function onBoardsEnvironment(
 /** Opens the command palette's project picker and hands back the scoped key. */
 export function usePickProjectKey(): (onPick: (projectKey: string) => void) => void {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  return useCallback(
-    (onPick) =>
-      openCommandPalette({
-        open: "new-thread-in",
-        onPickProject: (projectRef) => {
-          if (onBoardsEnvironment(projectRef, primaryEnvironmentId)) {
-            onPick(scopedProjectKey(projectRef));
-          }
-        },
-      }),
-    [primaryEnvironmentId],
-  );
+  return (onPick) =>
+    openCommandPalette({
+      open: "new-thread-in",
+      onPickProject: (projectRef) => {
+        if (onBoardsEnvironment(projectRef, primaryEnvironmentId)) {
+          onPick(scopedProjectKey(projectRef));
+        }
+      },
+    });
 }
 
 /**
@@ -86,72 +80,69 @@ export function useStartTicketSession(): (
   const workspacesDispatch = useWorkspacesDispatch();
   const lookupProject = useProjectLookup();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  return useCallback(
-    async (view, options) => {
-      const start = async (projectRef: ScopedProjectRef, inTicketProject: boolean) => {
-        if (!onBoardsEnvironment(projectRef, primaryEnvironmentId)) return;
-        // In the ticket's own project the chat runs in the ticket's workspace,
-        // shared with its other chats; a project picked by hand gets a plain chat.
-        const workspace = inTicketProject
-          ? await workspacesDispatch(
-              { type: "workspace.ensure", ticketId: view.ticket.id },
-              { quiet: true },
-            )
-          : undefined;
-        if (inTicketProject && workspace === undefined) return;
-        // Only a ticket set to work in the project checkout starts there; any
-        // other failure stops, so ticket work never lands in the shared checkout.
-        if (workspace && !workspace.ok && workspace.code !== "no-workspace") {
-          toastManager.add({
-            type: "error",
-            title: "Could not prepare the ticket's workspace",
-            description: workspace.message,
-          });
-          return;
-        }
-        const placed = workspace?.ok ? workspace.result : null;
-        const result = await handleNewThread(
-          projectRef,
-          placed?.path
-            ? { worktreePath: placed.path, branch: placed.branch, envMode: "worktree" }
-            : undefined,
-        );
-        if (result === null) return;
-        if (placed?.created) {
-          void workspacesDispatch({
-            type: "workspace.setup",
-            ticketId: view.ticket.id,
-            threadId: result.threadId,
-          });
-        }
-        await dispatch({
-          type: "thread.link",
-          threadKey: scopedThreadKey(scopeThreadRef(projectRef.environmentId, result.threadId)),
-          ticketId: view.ticket.id,
+  return async (view, options) => {
+    const start = async (projectRef: ScopedProjectRef, inTicketProject: boolean) => {
+      if (!onBoardsEnvironment(projectRef, primaryEnvironmentId)) return;
+      // In the ticket's own project the chat runs in the ticket's workspace,
+      // shared with its other chats; a project picked by hand gets a plain chat.
+      const workspace = inTicketProject
+        ? await workspacesDispatch(
+            { type: "workspace.ensure", ticketId: view.ticket.id },
+            { quiet: true },
+          )
+        : undefined;
+      if (inTicketProject && workspace === undefined) return;
+      // Only a ticket set to work in the project checkout starts there; any
+      // other failure stops, so ticket work never lands in the shared checkout.
+      if (workspace && !workspace.ok && workspace.code !== "no-workspace") {
+        toastManager.add({
+          type: "error",
+          title: "Could not prepare the ticket's workspace",
+          description: workspace.message,
         });
-        const store = useComposerDraftStore.getState();
-        const existing = store.getComposerDraft(result.draftId)?.prompt.trim() ?? "";
-        // The board's message, one line by default: the agent reads the rest (criteria,
-        // handoff) with get_ticket, so it stays current. A reused draft may hold text
-        // already; keep it above.
-        const opener = ticketChatOpener(view.board.newChatMessage, {
-          key: view.label,
-          title: view.ticket.title,
-        });
-        store.setPrompt(result.draftId, existing ? `${existing}\n\n${opener}` : opener);
-      };
-      const project = options.pickProject
-        ? null
-        : (lookupProject(view.ticket.projectKey) ?? lookupProject(view.board.defaultProjectKey));
-      if (project) {
-        await start(scopeProjectRef(project.environmentId, project.id), true);
         return;
       }
-      openCommandPalette({
-        open: "new-thread-in",
-        onPickProject: (picked) => void start(picked, false),
+      const placed = workspace?.ok ? workspace.result : null;
+      const result = await handleNewThread(
+        projectRef,
+        placed?.path
+          ? { worktreePath: placed.path, branch: placed.branch, envMode: "worktree" }
+          : undefined,
+      );
+      if (result === null) return;
+      if (placed?.created) {
+        void workspacesDispatch({
+          type: "workspace.setup",
+          ticketId: view.ticket.id,
+          threadId: result.threadId,
+        });
+      }
+      await dispatch({
+        type: "thread.link",
+        threadKey: scopedThreadKey(scopeThreadRef(projectRef.environmentId, result.threadId)),
+        ticketId: view.ticket.id,
       });
-    },
-    [dispatch, handleNewThread, lookupProject, primaryEnvironmentId, workspacesDispatch],
-  );
+      const store = useComposerDraftStore.getState();
+      const existing = store.getComposerDraft(result.draftId)?.prompt.trim() ?? "";
+      // The board's message, one line by default: the agent reads the rest (criteria,
+      // handoff) with get_ticket, so it stays current. A reused draft may hold text
+      // already; keep it above.
+      const opener = ticketChatOpener(view.board.newChatMessage, {
+        key: view.label,
+        title: view.ticket.title,
+      });
+      store.setPrompt(result.draftId, existing ? `${existing}\n\n${opener}` : opener);
+    };
+    const project = options.pickProject
+      ? null
+      : (lookupProject(view.ticket.projectKey) ?? lookupProject(view.board.defaultProjectKey));
+    if (project) {
+      await start(scopeProjectRef(project.environmentId, project.id), true);
+      return;
+    }
+    openCommandPalette({
+      open: "new-thread-in",
+      onPickProject: (picked) => void start(picked, false),
+    });
+  };
 }

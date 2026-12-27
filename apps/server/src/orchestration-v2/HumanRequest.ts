@@ -1,10 +1,8 @@
-import {
-  NodeId,
-  RuntimeRequestId,
-  TurnItemId,
-  type OrchestrationV2InternalCommand,
-  type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
+import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2InternalCommand,
+  OrchestrationV2DomainEvent,
+} from "@t3tools/contracts/orchestrationV2";
 import type * as DateTime from "effect/DateTime";
 
 /** A blocker uses the same durable answer/continue path as an asynchronous question. */

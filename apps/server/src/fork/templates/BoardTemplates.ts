@@ -3,14 +3,13 @@
  * Creating a board from a template creates the board with its columns.
  */
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import {
-  BoardsCommandError,
-  type BoardTemplate,
-  ColumnSpec,
-  type TemplatesCommand,
-  type TemplatesCommandResult,
-  type TemplatesSnapshot,
-} from "@t3tools/contracts";
+import type {
+  BoardTemplate,
+  TemplatesCommand,
+  TemplatesCommandResult,
+  TemplatesSnapshot,
+} from "@t3tools/contracts/forkBoardTemplates";
+import { BoardsCommandError, ColumnSpec } from "@t3tools/contracts/forkBoards";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

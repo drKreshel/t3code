@@ -4,9 +4,8 @@
  * delivers them to each owner chat as a queued user turn.
  */
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { CommandId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
-  MessageId,
   isPendingDismissal,
   PENDING_DISMISSED_LABEL,
   PENDING_DONE_SHOWN,
@@ -23,9 +22,7 @@ import {
   type PendingItemRow,
   type PendingItemsSnapshot,
   type PendingItemState,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkPending";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";

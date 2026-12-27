@@ -4,7 +4,8 @@ import { Trash2Icon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import type { BoardTemplate, OrganizingIconOverride } from "@t3tools/contracts";
+import type { BoardTemplate } from "@t3tools/contracts/forkBoardTemplates";
+import type { OrganizingIconOverride } from "@t3tools/contracts/forkOrganizingIcon";
 
 import { cn } from "~/lib/utils";
 import { readLocalApi } from "../../localApi";

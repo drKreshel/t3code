@@ -8,7 +8,7 @@ import {
   type Ticket,
   type TicketEvent,
   type TicketPriority,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkBoards";
 
 export const DEFAULT_NEW_CHAT_MESSAGE = "Work on ticket {key}: {title}";
 

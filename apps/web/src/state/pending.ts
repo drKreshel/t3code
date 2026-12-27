@@ -20,15 +20,16 @@ import {
   pendingEntryKey,
   sortPendingEntries,
 } from "@t3tools/client-runtime/pending-items";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   FORK_PENDING_WS_METHODS,
   type PendingCommand,
   type PendingCommandResult,
   type PendingItemDetail,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkPending";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 

@@ -6,7 +6,7 @@ import {
   type WorkspaceRepoRule,
   type WorkspaceRules,
   type WorkspaceScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkWorkspaces";
 import { FolderGit2Icon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 

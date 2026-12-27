@@ -3,12 +3,9 @@
  * ticket, unlinks deleted chats, hands legacy blockers to their chat, and runs
  * `autoMove` columns. Other chats join a ticket only when their agent names one.
  */
-import {
-  CommandId,
-  type BoardsSnapshot,
-  type OrchestrationV2DomainEvent,
-  ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BoardsSnapshot } from "@t3tools/contracts/forkBoards";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

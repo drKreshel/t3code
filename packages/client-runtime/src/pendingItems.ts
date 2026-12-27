@@ -3,12 +3,12 @@
  * environments, sorted for the list, counted for badges, and the user's
  * unsent drafts turned into answers.
  */
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   PendingAnswerInput,
   PendingItemPriority,
   PendingItemRow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkPending";
 
 export interface PendingEntry extends PendingItemRow {
   readonly environmentId: EnvironmentId;

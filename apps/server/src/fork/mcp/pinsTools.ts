@@ -4,14 +4,14 @@
  * user sees them at a glance in the thread details card and on the chat's
  * ticket, however far the transcript scrolls.
  */
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import {
-  OrchestratorMcpFailure,
   THREAD_NOTE_MAX_LENGTH,
   THREAD_PIN_TARGET_MAX_LENGTH,
   THREAD_PIN_TITLE_MAX_LENGTH,
   ThreadPinsError,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkThreadPins";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";

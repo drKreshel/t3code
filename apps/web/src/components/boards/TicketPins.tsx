@@ -1,7 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
 
 import { useOpenLink } from "../../browser/useOpenLink";
 import { useRightPanelStore } from "../../rightPanelStore";
@@ -30,10 +29,7 @@ function TicketThreadPins({
   readonly thread: EnvironmentThreadShell;
   readonly showTitle: boolean;
 }) {
-  const threadRef = useMemo(
-    () => scopeThreadRef(thread.environmentId, thread.id),
-    [thread.environmentId, thread.id],
-  );
+  const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const pins = useThreadPins(threadRef);
   const navigate = useNavigate();
   // Without a chat beside it there is no in-app tab, so URLs go to the system browser.

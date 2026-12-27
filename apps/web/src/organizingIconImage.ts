@@ -1,4 +1,4 @@
-import { ORGANIZING_ICON_MAX_DATA_URL_LENGTH } from "@t3tools/contracts";
+import { ORGANIZING_ICON_MAX_DATA_URL_LENGTH } from "@t3tools/contracts/forkOrganizingIcon";
 
 const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/avif", "image/gif", "image/jpeg", "image/png", "image/webp"]);

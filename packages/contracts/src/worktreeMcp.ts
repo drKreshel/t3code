@@ -45,12 +45,6 @@ export const WorktreeMcpHandoffInput = Schema.Struct({
       description: "Default true for a new worktree, false when attaching.",
     }),
   ),
-  continuationPrompt: Schema.optional(
-    TrimmedNonEmptyString.check(Schema.isMaxLength(120_000)).annotate({
-      description:
-        "Next-turn instructions. Omitted: this thread resumes its task in the target checkout; another thread waits.",
-    }),
-  ),
 });
 export type WorktreeMcpHandoffInput = typeof WorktreeMcpHandoffInput.Type;
 

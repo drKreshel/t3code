@@ -1,11 +1,13 @@
 import {
   CommandId,
-  type GitCommandError,
-  type TaskFolderError,
   MessageId,
   type ProjectId,
   type ThreadId,
   type RunId,
+} from "@t3tools/contracts/baseSchemas";
+import type { GitCommandError, VcsListRefsInput, VcsListRefsResult } from "@t3tools/contracts/git";
+import type { TaskFolderError } from "@t3tools/contracts/workspaceFolders";
+import {
   WorktreeMcpFailure,
   type WorktreeMcpContinuationStatus,
   type WorktreeMcpHandoffInput,
@@ -13,9 +15,7 @@ import {
   type WorktreeMcpSetupScriptStatus,
   type WorktreeMcpStatusInput,
   type WorktreeMcpStatusResult,
-  type VcsListRefsInput,
-  type VcsListRefsResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/worktreeMcp";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -80,6 +80,7 @@ type HandoffPlan =
       readonly baseRefName: string;
       readonly startFromOrigin: boolean;
       readonly startedFromOrigin: boolean;
+      readonly preparedCheckout: GitVcsDriver.CreateWorktreeOptions["preparedCheckout"];
     }
   | {
       readonly kind: "attach";
@@ -204,7 +205,7 @@ const make = Effect.gen(function* () {
     projectId: ProjectId,
     projectCwd: string,
     projectIsRepository: boolean,
-    currentBranch: string | null,
+    usesTaskFolder: boolean,
     input: WorktreeMcpHandoffInput,
     projectCommandsNow: Effect.Effect<TaskFolders.ProjectCommands>,
   ) {
@@ -250,6 +251,9 @@ const make = Effect.gen(function* () {
       // Each repository starts from its own default branch.
       baseRef = "HEAD";
     } else if (baseRef === undefined) {
+      const currentBranch = yield* gitWorkflow
+        .currentBranch(projectCwd)
+        .pipe(asOperationFailed("Unable to read the current branch"));
       if (currentBranch === null) {
         return yield* failure(
           "invalid_request",
@@ -264,7 +268,13 @@ const make = Effect.gen(function* () {
     let worktreeBaseRef = baseRef;
     let baseRefName = baseRef;
     let startedFromOrigin = false;
+    let preparedCheckout: GitVcsDriver.CreateWorktreeOptions["preparedCheckout"];
     if (startFromOrigin && projectIsRepository) {
+      if (!usesTaskFolder) {
+        preparedCheckout = yield* gitWorkflow
+          .prepareWorktreeCheckout(projectCwd, baseRef)
+          .pipe(withRepositoryHooksNow);
+      }
       const resolvedRemoteBase = yield* gitWorkflow
         .fetchWorktreeBaseCommit({ cwd: projectCwd, refName: baseRef })
         .pipe(
@@ -286,6 +296,7 @@ const make = Effect.gen(function* () {
       baseRefName,
       startFromOrigin,
       startedFromOrigin,
+      preparedCheckout,
     } as const;
   });
 
@@ -321,13 +332,9 @@ const make = Effect.gen(function* () {
       );
     }
 
-    // Local status is cached per checkout; read it fresh, since the worktree
-    // was usually created or switched just before this call.
-    yield* gitWorkflow.invalidateLocalStatus(worktreePath);
-    const worktreeStatus = yield* gitWorkflow
-      .localStatus({ cwd: worktreePath })
-      .pipe(asOperationFailed(`Unable to read git status of '${worktreePath}'`));
-    const refName = worktreeStatus.refName;
+    const refName = yield* gitWorkflow
+      .currentBranch(worktreePath)
+      .pipe(asOperationFailed(`Unable to read the branch of '${worktreePath}'`));
     if (refName === null) {
       return yield* failure(
         "invalid_request",
@@ -412,10 +419,13 @@ const make = Effect.gen(function* () {
       );
     }
     const projectIsRepository = taskPlan === null || taskPlan.projectIsRepository;
-    const localStatus = yield* gitWorkflow
-      .localStatus({ cwd: projectCwd })
-      .pipe(asOperationFailed("Unable to read git status"));
-    if ((input.attach === true || projectIsRepository) && !localStatus.isRepo) {
+    // Not the full status, which scans the whole checkout.
+    if (
+      (input.attach === true || projectIsRepository) &&
+      (yield* gitWorkflow
+        .repositoryRoot(projectCwd)
+        .pipe(asOperationFailed("Unable to read the project's repository"))) === null
+    ) {
       return yield* failure(
         "invalid_request",
         `Project workspace '${projectCwd}' is not a git repository.`,
@@ -429,7 +439,7 @@ const make = Effect.gen(function* () {
             project.id,
             projectCwd,
             projectIsRepository,
-            localStatus.refName,
+            taskPlan !== null,
             input,
             projectCommandsNow,
           );
@@ -463,13 +473,16 @@ const make = Effect.gen(function* () {
                   > =>
                     taskPlan === null
                       ? gitWorkflow
-                          .createWorktree({
-                            cwd: projectCwd,
-                            refName: plan.worktreeBaseRef,
-                            newRefName: plan.branch,
-                            baseRefName: plan.baseRefName,
-                            path: null,
-                          })
+                          .createWorktree(
+                            {
+                              cwd: projectCwd,
+                              refName: plan.worktreeBaseRef,
+                              newRefName: plan.branch,
+                              baseRefName: plan.baseRefName,
+                              path: null,
+                            },
+                            { preparedCheckout: plan.preparedCheckout },
+                          )
                           .pipe(
                             Effect.map(({ worktree }) => ({
                               path: worktree.path,
@@ -570,16 +583,9 @@ const make = Effect.gen(function* () {
               worktreePath,
               expectedWorktreePath: previousWorktreePath,
               // Binding detaches the session and ends the caller; a later send could lose the race.
-              ...(input.continuationPrompt !== undefined
-                ? {
-                    continuation: {
-                      messageId: ids.continuationMessageId,
-                      text: input.continuationPrompt,
-                    },
-                  }
-                : resumeRunId === null
-                  ? {}
-                  : { continuation: { messageId: ids.continuationMessageId, resumeRunId } }),
+              ...(resumeRunId === null
+                ? {}
+                : { continuation: { messageId: ids.continuationMessageId, resumeRunId } }),
             })
             .pipe(
               Effect.catchCause((cause) => {
@@ -692,7 +698,7 @@ const make = Effect.gen(function* () {
         return result;
       }),
     );
-  });
+  }, Effect.scoped);
 
   const handoff: WorktreeMcpService["Service"]["handoff"] = Effect.fn("WorktreeMcpService.handoff")(
     function* (callerScope, input, activeRunId) {
@@ -764,12 +770,18 @@ const make = Effect.gen(function* () {
   const listRefs: WorktreeMcpService["Service"]["listRefs"] = Effect.fn(
     "WorktreeMcpService.listRefs",
   )(function* ({ worktreePath, workspaceRoot, ...refs }) {
-    // Storage cleanup removes a worktree but keeps its path on the thread.
-    const cwd =
-      worktreePath !== null && (yield* fileSystem.exists(worktreePath))
-        ? worktreePath
-        : workspaceRoot;
-    return yield* gitWorkflow.listRefs({ ...refs, cwd });
+    // Storage cleanup removes a worktree but keeps its path on the thread; leftovers can keep the folder.
+    if (
+      worktreePath !== null &&
+      worktreePath !== workspaceRoot &&
+      (yield* fileSystem.exists(worktreePath))
+    ) {
+      const worktreeRefs = yield* gitWorkflow.listRefs({ ...refs, cwd: worktreePath });
+      if (worktreeRefs.isRepo) {
+        return worktreeRefs;
+      }
+    }
+    return yield* gitWorkflow.listRefs({ ...refs, cwd: workspaceRoot });
   });
 
   return WorktreeMcpService.of({ handoff, status, listRefs });

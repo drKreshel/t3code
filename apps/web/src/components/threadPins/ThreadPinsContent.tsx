@@ -1,4 +1,5 @@
-import type { ScopedThreadRef, ThreadPin, ThreadPins } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadPin, ThreadPins } from "@t3tools/contracts/forkThreadPins";
 import { scopeProjectRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import { projectScriptCwd } from "@t3tools/shared/projectScripts";
@@ -10,7 +11,8 @@ import { cn } from "../../lib/utils";
 import { useProject, useThreadShell } from "../../state/entities";
 import { useEnvironmentProviders } from "../../state/environments";
 import { isUrlPinTarget, useThreadPinsDispatch } from "../../state/threadPins";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { useMessages } from "gt-react";
 import { useUiStateStore } from "../../uiStateStore";
 import ChatMarkdown from "../ChatMarkdown";
 import { PierreEntryIcon } from "../chat/PierreEntryIcon";
@@ -114,6 +116,7 @@ function NoteRow({
   readonly onSave: (text: string) => void;
   readonly onUnpin: () => void;
 }) {
+  const messages = useMessages();
   const [draft, setDraft] = useState<string | null>(null);
   const noteKey = `${scopedThreadKey(threadRef)}:${pin.id}`;
   const expanded = useUiStateStore((state) => !state.collapsedThreadPinNoteKeys.includes(noteKey));
@@ -147,7 +150,7 @@ function NoteRow({
           </span>
         </button>
         <span className="shrink-0 text-2xs text-muted-foreground group-hover/note:hidden">
-          {formatRelativeTimeLabel(pin.updatedAt)}
+          {formatRelativeTimeLabel(pin.updatedAt, messages)}
         </span>
         <span className="-my-1 hidden shrink-0 group-hover/note:flex focus-within:flex">
           <Button

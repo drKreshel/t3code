@@ -1,6 +1,6 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { Link, useLocation } from "@tanstack/react-router";
-import type { Board, SavedBoardView } from "@t3tools/contracts";
+import type { Board, SavedBoardView } from "@t3tools/contracts/forkBoards";
 import { ListFilterIcon } from "lucide-react";
 import { lazy, memo, Suspense, useState } from "react";
 

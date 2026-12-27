@@ -1,9 +1,6 @@
-import {
-  type Project,
-  type ProjectId,
-  type ProjectSettingsOverrides,
-  type ProjectUpdatePayload,
-} from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { Project, ProjectUpdatePayload } from "@t3tools/contracts/project";
+import type { ProjectSettingsOverrides } from "@t3tools/contracts/settings";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Effect from "effect/Effect";

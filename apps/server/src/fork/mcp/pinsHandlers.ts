@@ -1,4 +1,8 @@
-import { type ThreadPins, type ThreadPinsCommand, ThreadPinsError } from "@t3tools/contracts";
+import {
+  type ThreadPins,
+  type ThreadPinsCommand,
+  ThreadPinsError,
+} from "@t3tools/contracts/forkThreadPins";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 

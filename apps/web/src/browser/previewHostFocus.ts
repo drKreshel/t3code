@@ -29,15 +29,9 @@ const restoreHostFocus = ({ runtimeTabId, previous }: AgentInput): void => {
 };
 
 /**
- * Marks agent input that can focus a preview tab's page, and returns the call
- * that hands keyboard focus back to the host page once that input ends.
- *
- * The desktop runs agent clicks as CDP mouse presses and agent typing through
- * page script that calls focus(); both move window focus into the guest page,
- * and nothing gives it back. The user's next keystrokes then go into the page,
- * even when its tab is hidden or belongs to another thread. Only the host
- * document knows what had focus before, so the restore happens here and not
- * in the desktop main process.
+ * Agent clicks and typing move window focus into the guest page and nothing gives it back, so
+ * the user's next keystrokes land there, even in a hidden tab. Returns the call that restores
+ * focus; only the host document knows what had it, so this cannot live in the main process.
  */
 export function holdPreviewHostFocus(runtimeTabId: string): () => void {
   const entry: AgentInput = {

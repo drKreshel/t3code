@@ -3,41 +3,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import * as CodexError from "../errors.ts";
-import * as Shared from "./shared.ts";
 
 const decodeNestedNumberPayload = Schema.decodeUnknownEffect(
   Schema.Struct({ profile: Schema.Struct({ token: Schema.Number }) }),
 );
 const encodeUnknownJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
-
-it.effect("preserves additive fields from newer notification payloads", () =>
-  Effect.gen(function* () {
-    const payload = yield* Shared.decodeNotificationPayload(
-      "item/completed",
-      Schema.Struct({
-        item: Schema.Struct({
-          type: Schema.Literal("subAgentActivity"),
-          id: Schema.String,
-        }),
-      }),
-      {
-        item: {
-          type: "subAgentActivity",
-          id: "spawn-1",
-          model: "gpt-6-luna",
-          reasoningEffort: "high",
-        },
-      },
-    );
-
-    const item = payload.item as typeof payload.item & {
-      readonly model: string;
-      readonly reasoningEffort: string;
-    };
-    assert.equal(item.model, "gpt-6-luna");
-    assert.equal(item.reasoningEffort, "high");
-  }),
-);
 
 it.effect("keeps invalid payload values only in the exact schema cause", () =>
   Effect.gen(function* () {

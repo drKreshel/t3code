@@ -1,4 +1,4 @@
-import type { OrganizingIconOverride } from "@t3tools/contracts";
+import type { OrganizingIconOverride } from "@t3tools/contracts/forkOrganizingIcon";
 import { lazy, Suspense, useState } from "react";
 
 import { OrganizingIcon } from "./OrganizingIcon";

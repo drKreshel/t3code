@@ -3,28 +3,38 @@
  * `ws.ts`. The group's middleware authorizes and traces them like upstream
  * methods (see `RpcAuthorization` and `RpcInstrumentation`).
  */
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { FORK_AGENT_CONTEXT_WS_METHODS } from "@t3tools/contracts/forkAgentContext";
+import {
+  FORK_TEMPLATES_WS_METHODS,
+  type TemplatesCommand,
+} from "@t3tools/contracts/forkBoardTemplates";
 import {
   BoardsCommandError,
   type BoardsCommand,
-  FORK_AGENT_CONTEXT_WS_METHODS,
+  FORK_BOARDS_WS_METHODS,
+} from "@t3tools/contracts/forkBoards";
+import {
+  FORK_PENDING_WS_METHODS,
+  type PendingCommand,
+  PendingError,
+} from "@t3tools/contracts/forkPending";
+import {
   FORK_SKILLS_WS_METHODS,
   type SkillFile,
   SkillsError,
   type SkillsSettings,
-  FORK_BOARDS_WS_METHODS,
-  FORK_TEMPLATES_WS_METHODS,
-  FORK_WORKSPACES_WS_METHODS,
+} from "@t3tools/contracts/forkSkills";
+import {
   FORK_THREAD_PINS_WS_METHODS,
-  FORK_PENDING_WS_METHODS,
-  type PendingCommand,
-  PendingError,
-  type TemplatesCommand,
   type ThreadPinsCommand,
   ThreadPinsError,
-  type ThreadId,
+} from "@t3tools/contracts/forkThreadPins";
+import {
+  FORK_WORKSPACES_WS_METHODS,
   type WorkspacesCommand,
   WorkspacesCommandError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkWorkspaces";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";

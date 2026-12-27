@@ -4,7 +4,8 @@
  * where the user can watch it, and reads its output, or the output of a
  * terminal the user opened, while debugging.
  */
-import { OrchestratorMcpFailure, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";

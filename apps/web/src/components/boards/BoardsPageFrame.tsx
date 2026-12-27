@@ -1,4 +1,4 @@
-import type { OrganizingIconOverride } from "@t3tools/contracts";
+import type { OrganizingIconOverride } from "@t3tools/contracts/forkOrganizingIcon";
 import { OrganizingIcon } from "../OrganizingIcon";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";

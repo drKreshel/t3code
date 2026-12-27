@@ -10,17 +10,16 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
-  type EnvironmentId,
   FORK_THREAD_PINS_WS_METHODS,
-  type ScopedThreadRef,
-  ThreadId,
   type ThreadPins,
   type ThreadPinsCommand,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkThreadPins";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { useCallback } from "react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import { toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -72,22 +71,19 @@ export function useThreadPinsDispatch(
   environmentId: EnvironmentId,
 ): (command: ThreadPinsCommand) => Promise<void> {
   const dispatch = useAtomCommand(threadPinsEnvironment.dispatch, { reportFailure: false });
-  return useCallback(
-    async (command: ThreadPinsCommand) => {
-      const result = await dispatch({ environmentId, input: command });
-      if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-      const error = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: "Could not update chat pins",
-        description:
-          typeof error === "object" && error !== null && "message" in error
-            ? String((error as { readonly message: unknown }).message)
-            : "An error occurred.",
-      });
-    },
-    [dispatch, environmentId],
-  );
+  return async (command: ThreadPinsCommand) => {
+    const result = await dispatch({ environmentId, input: command });
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    const error = squashAtomCommandFailure(result);
+    toastManager.add({
+      type: "error",
+      title: "Could not update chat pins",
+      description:
+        typeof error === "object" && error !== null && "message" in error
+          ? String((error as { readonly message: unknown }).message)
+          : "An error occurred.",
+    });
+  };
 }
 
 /** URLs open as links; anything else is a host file path. */

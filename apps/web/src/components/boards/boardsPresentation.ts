@@ -2,7 +2,7 @@ import {
   BOARD_COLUMN_COLORS,
   type BoardColumnColor,
   type TicketPriority,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkBoards";
 
 export const COLUMN_COLORS = BOARD_COLUMN_COLORS;
 export type ColumnColor = BoardColumnColor;

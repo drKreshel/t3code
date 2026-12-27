@@ -1,11 +1,9 @@
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PendingError, type PendingItemRow } from "@t3tools/contracts/forkPending";
 import {
   linkOriginIsFenced,
   type OrchestrationV2ThreadShell,
-  PendingError,
-  type PendingItemRow,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 

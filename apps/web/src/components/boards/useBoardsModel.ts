@@ -1,6 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { Board, Ticket } from "@t3tools/contracts";
+import type { Board, Ticket } from "@t3tools/contracts/forkBoards";
 
 import { useBoards } from "../../state/boards";
 import { useQuietThreadShells } from "../../state/entities";

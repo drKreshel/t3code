@@ -1,5 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, OrganizingIconOverride, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrganizingIconOverride } from "@t3tools/contracts/forkOrganizingIcon";
 import { useNavigate } from "@tanstack/react-router";
 import { SquareKanbanIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
