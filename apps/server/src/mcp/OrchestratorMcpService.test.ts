@@ -661,6 +661,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
       });
       let hasNestedWork = true;
       let settleAfterTaskRead = false;
+      let hideTaskFromFilteredLookup = true;
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-ack"),
         requestNamespace: "provider-session:mcp-ack",
@@ -711,7 +712,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
             wrapThreads: (real) =>
               ThreadManagementService.ThreadManagementService.of({
                 ...real,
-                getThreadRecords: (threadId) =>
+                getThreadRecords: (threadId, _fields, filter) =>
                   Effect.sync(() => {
                     if (threadId !== parentThreadId) {
                       return hasNestedWork
@@ -721,6 +722,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
                             subagents: [{ ...completedTask, status: "running" as const }],
                           }
                         : childProjection;
+                    }
+                    if (hideTaskFromFilteredLookup && filter?.subagentIds?.includes(taskId)) {
+                      hideTaskFromFilteredLookup = false;
+                      return { ...parentProjection, subagents: [] };
                     }
                     const snapshot = hasNestedWork
                       ? {
