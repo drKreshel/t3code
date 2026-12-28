@@ -31,7 +31,7 @@ const WorktreeToolFailure = Schema.Union([WorktreeMcpFailure, OrchestratorMcpFai
 
 const WorktreeHandoffTool = Tool.make("t3_worktree_handoff", {
   description:
-    "Move this thread, or the one named by `threadId`, into a new git worktree on a new branch, running the setup script by default. `attach:true` with an absolute `path` moves it to an existing checkout instead (see `t3_worktree_list`); the project root moves it back. Never removes a checkout. A separate agent in a worktree: `t3_thread_launch` with `workspaceStrategy`. For this thread, call last in your turn; its next turn resumes the task there. The move ends the target's live session. Another thread waits for its next message (`t3_thread_send`).",
+    "Move this thread, or the one named by `threadId`, into a new git worktree on a new branch, running the setup script by default; `git worktree add` does not move it. `attach:true` with an absolute `path` moves it to an existing checkout instead (see `t3_worktree_list`); the project root moves it back. Never removes a checkout. A separate agent in a worktree: `t3_thread_launch` with `workspaceStrategy`. For this thread, call last in your turn; its next turn resumes the task there. The move ends the target's live session. Another thread waits for its next message (`t3_thread_send`).",
   parameters: WorktreeMcpHandoffInput,
   success: WorktreeMcpHandoffResult,
   failure: WorktreeToolFailure,
