@@ -2450,6 +2450,7 @@ const make = Effect.gen(function* () {
   const taskNotFound = Effect.fn("OrchestratorMcpService.taskNotFound")(function* (
     scope: McpThreadInvocationScope,
     taskId: NodeId,
+    openTasks?: ReadonlyArray<OrchestrationV2Subagent>,
   ): Effect.fn.Return<never, OrchestratorMcpFailure> {
     const owner = yield* threadManagement
       .findAppOwnedTaskThreadId(taskId)
@@ -2461,9 +2462,11 @@ const make = Effect.gen(function* () {
           "Only the thread that delegated a task can check or cancel it.",
       );
     }
-    const { subagents } = yield* loadThreadRecords(scope.thread.threadId, ["subagents"], {
-      omitSettledSubagents: true,
-    });
+    const subagents =
+      openTasks ??
+      (yield* loadThreadRecords(scope.thread.threadId, ["subagents"], {
+        omitSettledSubagents: true,
+      })).subagents;
     const open = subagents.filter(
       (task) =>
         task.origin === "app_owned" &&
@@ -2492,13 +2495,26 @@ const make = Effect.gen(function* () {
     acknowledgementOperation = "task-status-acknowledge",
   ): Effect.fn.Return<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure> {
     yield* requireCapability(scope);
-    const task = (yield* loadTasks(scope.thread.threadId, [taskId])).find(
+    let task = (yield* loadTasks(scope.thread.threadId, [taskId])).find(
       (candidate) =>
         candidate.id === taskId &&
         candidate.origin === "app_owned" &&
         candidate.threadId === scope.thread.threadId,
     );
-    if (task === undefined || (task.childThreadId === null && task.remoteChild === undefined)) {
+    if (task === undefined) {
+      // The exact-id index can lag the broader task view while a delegated task is recorded.
+      const { subagents } = yield* loadThreadRecords(scope.thread.threadId, ["subagents"], {
+        omitSettledSubagents: true,
+      });
+      task = subagents.find(
+        (candidate) =>
+          candidate.id === taskId &&
+          candidate.origin === "app_owned" &&
+          candidate.threadId === scope.thread.threadId,
+      );
+      if (task === undefined) return yield* taskNotFound(scope, taskId, subagents);
+    }
+    if (task.childThreadId === null && task.remoteChild === undefined) {
       return yield* taskNotFound(scope, taskId);
     }
     if (task.childThreadId === null) {
