@@ -860,6 +860,97 @@ it.effect(
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect("a running tool reports progress on its own response before it answers", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const registryContext = yield* Layer.build(layerSessionRegistry);
+      const registry = Context.get(registryContext, McpSessionRegistry.McpSessionRegistry);
+      const issued = yield* registry.issue({
+        threadId: ThreadId.make("thread-provider"),
+        providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+        capabilities: new Set(["orchestration"]),
+      });
+      const started = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const SlowToolkit = Toolkit.make(
+        Tool.make("slow", {
+          description: "Waits for the test.",
+          success: Schema.Struct({ ok: Schema.Boolean }),
+        }),
+      );
+      const layerServer = McpHttpServer.layerMcpTransport(
+        McpHttpServer.toolkitRegistration(
+          SlowToolkit,
+          McpToolAccess.toLayer(SlowToolkit, {
+            slow: McpToolAccess.reads(() =>
+              Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.as({ ok: true }),
+              ),
+            ),
+          }),
+        ),
+      ).pipe(
+        Layer.provide(ServerSettings.layerTest()),
+        Layer.provide(Layer.succeedContext(registryContext)),
+      );
+      yield* HttpRouter.serve(layerServer, {
+        disableListenLog: true,
+        disableLogger: true,
+      }).pipe(Layer.build);
+      // Closing the server waits for the call, so a failed test must release it too.
+      yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+      const httpClient = yield* HttpClient.HttpClient;
+      const posted = yield* httpClient
+        .post("/mcp", {
+          headers: {
+            accept: "application/json, text/event-stream",
+            authorization: issued.config.authorizationHeader,
+            "mcp-method": "tools/call",
+            "mcp-name": "slow",
+            "mcp-protocol-version": "2026-07-28",
+          },
+          body: HttpBody.text(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: {
+                name: "slow",
+                arguments: {},
+                _meta: {
+                  progressToken: "call-1",
+                  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                  "io.modelcontextprotocol/clientCapabilities": {},
+                  "io.modelcontextprotocol/clientInfo": { name: "mcp-test", version: "1.0.0" },
+                },
+              },
+            }),
+            "application/json",
+          ),
+        })
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(started);
+      // Claude Code gives up on a call whose response has not begun within 60 s.
+      yield* TestClock.adjust("59 seconds");
+      const response = yield* Fiber.join(posted);
+      yield* Deferred.succeed(release, undefined);
+      const messages = (yield* response.text)
+        .split("\n")
+        .filter((line) => line.startsWith("data: "))
+        .map((line) => JSON.parse(line.slice("data: ".length)));
+      expect(messages[0]).toMatchObject({
+        method: "notifications/progress",
+        params: { progressToken: "call-1", progress: 1 },
+      });
+      expect(messages.at(-1)).toMatchObject({
+        id: 1,
+        result: { structuredContent: { ok: true } },
+      });
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("answers 2026-07-28 discovery and keeps 2025-06-18 as the initialize fallback", () =>
   Effect.scoped(
     Effect.gen(function* () {
