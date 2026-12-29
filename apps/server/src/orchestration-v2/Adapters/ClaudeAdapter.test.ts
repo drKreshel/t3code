@@ -886,7 +886,6 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       type: "http",
       url: "http://127.0.0.1:43123/mcp",
       headers: { Authorization: "Bearer secret-claude-token" },
-      timeout: ClaudeAdapter.CLAUDE_T3_MCP_TOOL_TIMEOUT_MS,
     },
   } as const;
 

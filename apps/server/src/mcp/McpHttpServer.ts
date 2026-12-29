@@ -250,6 +250,7 @@ const isUndefinedNotification = Effect.fnUntraced(function* (
 });
 
 const isInputRequired = Schema.is(McpSchema.InputRequired);
+const isProgressToken = Schema.is(McpSchema.ProgressToken);
 
 // Session tokens are `<payload>.<signature>`; registry tokens are a bare base64url secret.
 const looksLikeProviderToken = (token: string) => token.length > 0 && !token.includes(".");
@@ -1523,6 +1524,52 @@ const withToolSpans = Effect.fn("McpHttpServer.withToolSpans")(function* <A, E, 
   return yield* registration.pipe(Effect.provideService(McpServer.McpServer, tracingServer));
 });
 
+// Claude Code fails an HTTP call after 60 s without a response, or 5 minutes without progress.
+const PROGRESS_INTERVAL = Duration.seconds(20);
+// Outlasts request_secret's hour, then lets the client give up on a handler that never ends.
+const PROGRESS_REPORTS_MAX =
+  Duration.toSeconds("65 minutes") / Duration.toSeconds(PROGRESS_INTERVAL);
+
+/**
+ * Reports progress while a call runs, so a client can tell a slow tool from a lost answer
+ * without one timeout long enough for the slowest tool.
+ */
+const withToolProgress = Effect.fn("McpHttpServer.withToolProgress")(function* <A, E, R>(
+  registration: Effect.Effect<A, E, R>,
+) {
+  const server = yield* McpServer.McpServer;
+  const reportingServer = McpServer.McpServer.of({
+    ...server,
+    addTool: Effect.fn("McpServer.addTool", { attributes: routineSpan })(function (options) {
+      return server.addTool({
+        ...options,
+        // Untraced: withToolSpans already opens a span per tool call.
+        handle: Effect.fnUntraced(function* (payload) {
+          const { requestMetadata } = yield* McpSchema.McpRequestContext;
+          const progressToken = requestMetadata?.progressToken;
+          if (!isProgressToken(progressToken)) return yield* options.handle(payload);
+          let progress = 0;
+          const reports = yield* Effect.sleep(PROGRESS_INTERVAL).pipe(
+            Effect.andThen(
+              Effect.suspend(() =>
+                server.notifications["notifications/progress"]({
+                  progressToken,
+                  progress: ++progress,
+                }),
+              ),
+            ),
+            Effect.repeat({ times: PROGRESS_REPORTS_MAX - 1 }),
+            Effect.ignore,
+            Effect.forkChild({ startImmediately: true }),
+          );
+          return yield* options.handle(payload).pipe(Effect.ensuring(Fiber.interrupt(reports)));
+        }),
+      });
+    }),
+  });
+  return yield* registration.pipe(Effect.provideService(McpServer.McpServer, reportingServer));
+});
+
 /**
  * A toolkit handler returns its tool's result type, so it cannot answer with a request for the
  * client's input. It leaves one in `McpClientInput` and ends, and that request is the answer.
@@ -1608,9 +1655,14 @@ export const toolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, 
   Layer.effectDiscard(
     withToolAnalytics(
       withToolResultCapture(
-        withToolSpans(
-          withClientInput(
-            withAdvertisedSchemas(toolkit, McpServer.registerToolkit(decodeAsAdvertised(toolkit))),
+        withToolProgress(
+          withToolSpans(
+            withClientInput(
+              withAdvertisedSchemas(
+                toolkit,
+                McpServer.registerToolkit(decodeAsAdvertised(toolkit)),
+              ),
+            ),
           ),
         ),
       ),
@@ -1640,9 +1692,9 @@ const imageToolRegistration = <Tools extends Record<string, Tool.Any>, A, E, R, 
   register: Effect.Effect<A, E, R>,
   handlers: McpToolAccess.HandlersLayer<Tools, EX, RX> & RequirePresentation<Tools>,
 ) =>
-  Layer.effectDiscard(withToolAnalytics(withToolResultCapture(withToolSpans(register)))).pipe(
-    Layer.provide(McpToolAccess.HandlersLayer.layer(handlers)),
-  );
+  Layer.effectDiscard(
+    withToolAnalytics(withToolResultCapture(withToolProgress(withToolSpans(register)))),
+  ).pipe(Layer.provide(McpToolAccess.HandlersLayer.layer(handlers)));
 
 export const layerHtmlToolkit = Layer.mergeAll(
   servedToolkitRegistration(HtmlRenderToolkit, HtmlHandlers.layerRender),
