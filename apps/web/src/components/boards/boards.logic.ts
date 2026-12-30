@@ -9,6 +9,7 @@ import {
   type TicketEvent,
   type TicketPriority,
 } from "@t3tools/contracts/forkBoards";
+import { mSource } from "gt-react";
 
 export const DEFAULT_NEW_CHAT_MESSAGE = "Work on ticket {key}: {title}";
 
@@ -616,13 +617,17 @@ export function recentBoardsByActivity(snapshot: BoardsSnapshot, limit: number):
     .slice(0, limit);
 }
 
-const THREAD_STATUS_PRIORITY: Record<ThreadStatusPill["label"], number> = {
+/** By the English label, which `msg()` holds whatever language is shown. */
+const THREAD_STATUS_PRIORITY: Readonly<Record<string, number>> = {
   "Needs you": 6,
   "Pending Approval": 5,
   "Awaiting Input": 4,
   "Guest Request": 3.75,
+  Limited: 3.6,
   Failed: 3.5,
   Working: 3,
+  Goal: 3,
+  "Setting up": 3,
   Connecting: 3,
   Reconnecting: 3,
   Offline: 2.75,
@@ -631,6 +636,9 @@ const THREAD_STATUS_PRIORITY: Record<ThreadStatusPill["label"], number> = {
   Completed: 1,
 };
 
+const threadStatusPriority = (status: ThreadStatusPill) =>
+  THREAD_STATUS_PRIORITY[mSource(status.label)] ?? 0;
+
 /** The most urgent status among a ticket's chats, shown on its card. */
 export function resolveTicketStatusIndicator(
   statuses: ReadonlyArray<ThreadStatusPill | null>,
@@ -638,10 +646,7 @@ export function resolveTicketStatusIndicator(
   let highest: ThreadStatusPill | null = null;
   for (const status of statuses) {
     if (status === null) continue;
-    if (
-      highest === null ||
-      THREAD_STATUS_PRIORITY[status.label] > THREAD_STATUS_PRIORITY[highest.label]
-    )
+    if (highest === null || threadStatusPriority(status) > threadStatusPriority(highest))
       highest = status;
   }
   return highest;

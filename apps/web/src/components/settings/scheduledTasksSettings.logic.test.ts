@@ -16,6 +16,7 @@ import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope"
 import {
   changeDraftProject,
   matchesScheduledTaskScope,
+  rebaseTaskDraft,
   scheduleFromDraft,
   taskToDraft,
   unbindDraftFromThread,
@@ -204,14 +205,29 @@ describe("scheduled task destination", () => {
   });
 });
 
+it("merges days changed elsewhere into an open form unless its days were edited", () => {
+  const at = (weekdays: number[]): ScheduledTask => ({
+    ...legacyTask,
+    schedule: { type: "fixed_time", timeOfDay: "09:00", weekdays },
+  });
+  const opened = taskToDraft(at([1, 2]));
+  const days = (draft: typeof opened) =>
+    rebaseTaskDraft({ base: opened, draft }, at([5])).draft.weekdays;
+  expect(days({ ...opened, title: "Renamed" })).toEqual(new Set([5]));
+  expect(days({ ...opened, weekdays: new Set([1, 3]) })).toEqual(new Set([1, 3]));
+});
+
 describe("one-time scheduled tasks", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("round-trips the run time through the local date-time input", () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
     const runAt = "2026-11-03T17:00:42.000Z";
     const draft = taskToDraft({ ...legacyTask, schedule: { type: "once", runAt } });
     expect(draft.scheduleMode).toBe("once");
     expect(scheduleFromDraft(draft)).toEqual({ type: "once", runAt });
+    vi.stubEnv("TZ", "America/New_York");
+    expect(scheduleFromDraft({ ...draft, title: "Renamed" })).toEqual({ type: "once", runAt });
     const moved = scheduleFromDraft({ ...draft, runAt: "2026-11-04T09:30" });
     expect(moved).toEqual({ type: "once", runAt: new Date("2026-11-04T09:30").toISOString() });
     expect(scheduleFromDraft({ ...draft, runAt: "" })).toBeNull();
@@ -236,6 +252,20 @@ describe("one-time scheduled tasks", () => {
     expect(scheduleFromDraft({ ...draft, runAt: "2026-11-01T01:35" })).toEqual({
       type: "once",
       runAt: "2026-11-01T09:35:00.000Z",
+    });
+  });
+
+  it("rereads the clock time when only the task's zone changes", () => {
+    const runAt = "2026-11-03T17:00:00.000Z";
+    const draft = taskToDraft({
+      ...legacyTask,
+      schedule: { type: "once", runAt, timezone: "America/Los_Angeles" },
+    });
+    expect(draft.runAt).toBe("2026-11-03T09:00");
+    expect(scheduleFromDraft({ ...draft, timezone: "Europe/Berlin" })).toEqual({
+      type: "once",
+      runAt: "2026-11-03T08:00:00.000Z",
+      timezone: "Europe/Berlin",
     });
   });
 });

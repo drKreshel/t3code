@@ -34,6 +34,7 @@ import {
   SettingsIcon,
   TableIcon,
 } from "lucide-react";
+import { useMessages } from "gt-react";
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { cn } from "../../lib/utils";
@@ -602,6 +603,7 @@ function TicketCard({
   readonly justDraggedRef?: { readonly current: boolean };
 }) {
   const lookupProject = useProjectLookup();
+  const messages = useMessages();
   const { ticket } = view;
   const project = ticket.projectKey === null ? null : lookupProject(ticket.projectKey);
   const checked = ticket.criteria.filter((criterion) => criterion.checked).length;
@@ -653,7 +655,7 @@ function TicketCard({
         {parentLabel ? <span className="font-mono">↳ {parentLabel}</span> : null}
         {status ? (
           <span className={cn("size-1.5 shrink-0 rounded-full", status.dotClass)}>
-            <span className="sr-only">{status.label}</span>
+            <span className="sr-only">{messages(status.label)}</span>
           </span>
         ) : null}
         {ticket.priority !== "none" ? (
@@ -744,7 +746,7 @@ function TicketCard({
                   <span
                     className={cn("shrink-0", sessionStatus?.colorClass ?? "text-muted-foreground")}
                   >
-                    {sessionStatus?.label ?? "Last session"}
+                    {sessionStatus ? messages(sessionStatus.label) : "Last session"}
                   </span>
                 </Link>
               </li>

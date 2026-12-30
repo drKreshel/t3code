@@ -1,6 +1,7 @@
 import type { Board, BoardViewQuery } from "@t3tools/contracts/forkBoards";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, ExternalLinkIcon, MessageSquareIcon, XIcon } from "lucide-react";
+import { useMessages } from "gt-react";
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { cn } from "../../lib/utils";
@@ -220,6 +221,7 @@ function TicketRow({
   readonly onSelect: () => void;
   readonly onToggle: () => void;
 }) {
+  const messages = useMessages();
   const { ticket, board } = view;
   const column = board.columns.find((candidate) => candidate.id === ticket.columnId);
   const progress = subTicketProgress(board, row.children);
@@ -364,7 +366,7 @@ function TicketRow({
                 <span className="sr-only">linked chats</span>
                 {chatStatus ? (
                   <span className={cn("size-1.5 rounded-full", chatStatus.dotClass)}>
-                    <span className="sr-only">{chatStatus.label}</span>
+                    <span className="sr-only">{messages(chatStatus.label)}</span>
                   </span>
                 ) : null}
               </span>

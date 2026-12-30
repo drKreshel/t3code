@@ -628,7 +628,9 @@ function SessionsSection({
                   {thread.title}
                 </Link>
                 {status ? (
-                  <span className={cn("shrink-0 text-xs", status.colorClass)}>{status.label}</span>
+                  <span className={cn("shrink-0 text-xs", status.colorClass)}>
+                    {messages(status.label)}
+                  </span>
                 ) : null}
                 <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                   {formatRelativeTimeLabel(thread.updatedAt, messages)}

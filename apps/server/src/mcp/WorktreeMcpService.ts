@@ -16,6 +16,7 @@ import {
   type WorktreeMcpStatusInput,
   type WorktreeMcpStatusResult,
 } from "@t3tools/contracts/worktreeMcp";
+import { isTemporaryWorktreeBranch } from "@t3tools/shared/git";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -205,7 +206,7 @@ const make = Effect.gen(function* () {
     projectId: ProjectId,
     projectCwd: string,
     projectIsRepository: boolean,
-    usesTaskFolder: boolean,
+    taskPlan: TaskFolders.TaskFolderPlan | null,
     input: WorktreeMcpHandoffInput,
     projectCommandsNow: Effect.Effect<TaskFolders.ProjectCommands>,
   ) {
@@ -246,6 +247,19 @@ const make = Effect.gen(function* () {
       );
     }
 
+    // Task folders can flatten temporary names or let the project's layout choose the checkout.
+    if (taskPlan === null || (!taskPlan.laysOutFolder && !isTemporaryWorktreeBranch(branch))) {
+      const conflict = localBranchNames.find(
+        (name) => name.startsWith(`${branch}/`) || branch.startsWith(`${name}/`),
+      );
+      if (conflict !== undefined) {
+        return yield* failure(
+          "invalid_request",
+          `Branch '${branch}' conflicts with existing branch '${conflict}'. Choose a different branch name.`,
+        );
+      }
+    }
+
     let baseRef = input.baseRef;
     if (baseRef === undefined && !projectIsRepository) {
       // Each repository starts from its own default branch.
@@ -270,7 +284,7 @@ const make = Effect.gen(function* () {
     let startedFromOrigin = false;
     let preparedCheckout: GitVcsDriver.CreateWorktreeOptions["preparedCheckout"];
     if (startFromOrigin && projectIsRepository) {
-      if (!usesTaskFolder) {
+      if (taskPlan === null) {
         preparedCheckout = yield* gitWorkflow
           .prepareWorktreeCheckout(projectCwd, baseRef)
           .pipe(withRepositoryHooksNow);
@@ -439,7 +453,7 @@ const make = Effect.gen(function* () {
             project.id,
             projectCwd,
             projectIsRepository,
-            taskPlan !== null,
+            taskPlan,
             input,
             projectCommandsNow,
           );
