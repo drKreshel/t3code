@@ -109,10 +109,14 @@ stable_app_runs_previous_build() {
   return 1
 }
 
-# Sends Quit and logs why it was refused; the reply is otherwise lost.
+QUIT_REPLY_SECONDS=10
+
+# Sends Quit and logs why it was refused; the reply is otherwise lost. An app that does not
+# answer holds the request for two minutes by default, which stretched quit_app's 90 seconds to nine.
 ask_app_to_quit() {
   local reply
-  reply="$(osascript -e "tell application id \"$APP_ID\" to quit" 2>&1)" ||
+  reply="$(osascript -e "with timeout of $QUIT_REPLY_SECONDS seconds" \
+    -e "tell application id \"$APP_ID\" to quit" -e "end timeout" 2>&1)" ||
     log "Quit request refused: ${reply:-no reply}"
 }
 
@@ -123,11 +127,28 @@ stable_app_main_pids() {
   ps -axo pid=,ppid=,comm= | awk -v exe="$executable" '{ pid = $1; ppid = $2; sub(/^[ ]*[0-9]+[ ]+[0-9]+[ ]+/, ""); if ($0 == exe && ppid == 1) print pid }'
 }
 
+# The backend owns the databases. It is a child of the main process and runs the same binary.
+stable_app_backend_running() {
+  local executable="$APP_PATH/Contents/MacOS/${APP_NAME%.app}"
+  ps -axo ppid=,comm= | awk -v exe="$executable" -v main="$1" '{ ppid = $1; sub(/^[ ]*[0-9]+[ ]+/, ""); if ($0 == exe && ppid == main) found = 1 } END { exit !found }'
+}
+
+# After its backend shut down cleanly, the main process has stayed alive with no windows,
+# which left no app at all. Nothing is left to save then, so end that exact process.
+kill_app_without_backend() {
+  local pid
+  for pid in $(stable_app_main_pids); do
+    if stable_app_backend_running "$pid"; then continue; fi
+    log "T3 Code's backend has stopped but its main process ($pid) has not; ending it"
+    kill -KILL "$pid" 2>/dev/null || true
+  done
+}
+
 quit_app() {
   stable_app_running || return 0
   log "Quitting T3 Code"
   ask_app_to_quit
-  local waited=0
+  local waited=0 backendless=0 pid
   while stable_app_running && [ "$waited" -lt 90 ]; do
     sleep 1
     waited=$((waited + 1))
@@ -139,12 +160,18 @@ quit_app() {
     fi
     # Quit has gone unanswered on some nights; SIGTERM takes the app's own graceful shutdown path.
     if [ "$waited" -eq 60 ] && stable_app_running; then
-      local pid
       for pid in $(stable_app_main_pids); do
         log "T3 Code ignored Quit; sending SIGTERM to its main process ($pid)"
         kill -TERM "$pid" 2>/dev/null || true
       done
     fi
+    pid="$(stable_app_main_pids | head -1)"
+    if [ -n "$pid" ] && ! stable_app_backend_running "$pid"; then
+      backendless=$((backendless + 1))
+    else
+      backendless=0
+    fi
+    if [ "$backendless" -eq 20 ]; then kill_app_without_backend; fi
   done
   ! stable_app_running
 }

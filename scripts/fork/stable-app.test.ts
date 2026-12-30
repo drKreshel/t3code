@@ -176,3 +176,40 @@ describe("stable app backups", () => {
     expect(output).not.toContain("Installed, but T3 Code did not reopen.");
   });
 });
+
+describe("quitting the stable app", () => {
+  // `ps -axo ppid=,comm=` and `ps -axo pid=,ppid=,comm=` as macOS prints them.
+  const quit = (backendRuns: boolean) =>
+    run(
+      [
+        `APP_PATH="/Applications/$APP_NAME"`,
+        `EXE="$APP_PATH/Contents/MacOS/\${APP_NAME%.app}"`,
+        `killed=${quote(NodePath.join(root, "killed"))}`,
+        `stable_app_running() { [ ! -e "$killed" ]; }`,
+        `ask_app_to_quit() { :; }`,
+        `sleep() { :; }`,
+        `kill() { echo "kill $*"; [ "$1" != -KILL ] || touch "$killed"; }`,
+        `ps() {`,
+        `  case "$2" in`,
+        `    pid=*) echo " 4242     1 $EXE"; ${backendRuns ? `echo " 4243  4242 $EXE"` : ":"} ;;`,
+        `    ppid=*) echo "    1 $EXE"; ${backendRuns ? `echo " 4242 $EXE"` : ":"} ;;`,
+        `  esac`,
+        `}`,
+        `if quit_app; then echo quit; else echo "still running"; fi`,
+      ].join("\n"),
+      true,
+    );
+
+  it("ends a main process that outlives its backend", () => {
+    const output = quit(false);
+    expect(output).toContain("kill -KILL 4242");
+    expect(output).toMatch(/\nquit\n$/);
+  });
+
+  it("never force-ends the app while its backend runs", () => {
+    const output = quit(true);
+    expect(output).toContain("kill -TERM 4242");
+    expect(output).not.toContain("-KILL");
+    expect(output).toMatch(/still running\n$/);
+  });
+});
