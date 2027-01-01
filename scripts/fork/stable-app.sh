@@ -362,6 +362,10 @@ write_job_plist() {
   } >"$plist"
 }
 
+# The app keeps the Mac awake only while it runs. An idle Mac then sleeps in the middle of a long
+# backup, and T3 Code stays closed until somebody wakes it.
+keep_mac_awake() { caffeinate -i -s -w $$ & }
+
 cmd_restart() {
   [ -n "$(latest_zip)" ] || die "No build found. Run: $0 build"
   if [ "${T3_STABLE_DETACHED:-}" != 1 ]; then
@@ -373,6 +377,7 @@ cmd_restart() {
   echo "---- restart $(date '+%Y-%m-%d %H:%M:%S')"
   # Leave a trace if anything below ends the script early.
   trap 'echo "restart exited with status $? (last command: $BASH_COMMAND) at $(date +%T)"' EXIT
+  keep_mac_awake
   sleep "$RESTART_DELAY"
   if ! quit_app; then
     notify "Update cancelled: T3 Code did not quit."
@@ -447,6 +452,7 @@ cmd_relaunch() {
   fi
   echo "---- relaunch $(date '+%Y-%m-%d %H:%M:%S')"
   trap 'echo "relaunch exited with status $? (last command: $BASH_COMMAND) at $(date +%T)"' EXIT
+  keep_mac_awake
   sleep "$RESTART_DELAY"
   if ! quit_app; then
     notify "Relaunch cancelled: T3 Code did not quit."

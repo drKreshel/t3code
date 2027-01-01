@@ -177,6 +177,25 @@ describe("stable app backups", () => {
   });
 });
 
+describe("restarting the stable app", () => {
+  it("keeps the Mac awake from before the app quits", () => {
+    const awake = quote(NodePath.join(root, "awake"));
+    const output = run(
+      [
+        "T3_STABLE_DETACHED=1",
+        "RESTART_DELAY=1",
+        "latest_zip() { echo prepared.zip; }",
+        `caffeinate() { echo "$*" > ${awake}; }`,
+        `quit_app() { echo "awake: $(cat ${awake})"; return 1; }`,
+        "notify() { :; }",
+        "(cmd_restart) || true",
+      ].join("\n"),
+      true,
+    );
+    expect(output).toMatch(/awake: -i -s -w \d+/);
+  });
+});
+
 describe("quitting the stable app", () => {
   // `ps -axo ppid=,comm=` and `ps -axo pid=,ppid=,comm=` as macOS prints them.
   const quit = (backendRuns: boolean) =>
