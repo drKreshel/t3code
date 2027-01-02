@@ -1,4 +1,5 @@
 import type {
+  OrchestrationV2AppThread,
   OrchestrationV2ConversationMessage,
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
@@ -91,8 +92,11 @@ export const requireUserAskedToSettle = Effect.fn("fork.requireUserAskedToSettle
 
 /**
  * A subagent settles when the user settles or archives its parent, never once its own work ends.
- * A task delegated from a linked environment has no parent here, so it settles like any chat.
+ * A task delegated from a linked environment has no parent here, so it settles like any chat, and
+ * so does one a captain took over, which is still the user's own.
  */
 export const followsParentSettlement = (
-  thread: Pick<OrchestrationV2ThreadShell, "lineage">,
-): boolean => thread.lineage.relationshipToParent === "subagent";
+  thread: Pick<OrchestrationV2ThreadShell, "lineage"> & {
+    readonly takenOver?: OrchestrationV2AppThread["takenOver"];
+  },
+): boolean => thread.lineage.relationshipToParent === "subagent" && thread.takenOver == null;

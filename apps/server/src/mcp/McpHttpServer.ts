@@ -60,6 +60,7 @@ import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as HtmlRender from "../htmlRender/HtmlRender.ts";
 import * as MilestoneEvents from "../milestones/MilestoneEvents.ts";
+import * as AgentPullRequestEnds from "../orchestration-v2/AgentPullRequestEnds.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
@@ -76,6 +77,7 @@ import {
 } from "../telemetry/ProviderDimensions.ts";
 import { advertisedJsonSchema, linkOnlyParameters } from "./advertisedJsonSchema.ts";
 import * as McpClientInput from "./McpClientInput.ts";
+import { CAPTAIN_TOOL_REFUSAL, CAPTAIN_TOOLS } from "./captainTools.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolExposure from "./McpToolExposure.ts";
@@ -258,6 +260,10 @@ const trackToolReplies = (
 const normalizeMcpHttpResponse = (
   response: HttpServerResponse.HttpServerResponse,
 ): HttpServerResponse.HttpServerResponse => {
+  // Progress must reach the agent as it is sent; compression can hold an event stream back.
+  if (response.body._tag === "Stream") {
+    return HttpServerResponse.setHeader(response, "cache-control", "no-store, no-transform");
+  }
   const bodyIsEmpty =
     response.body._tag === "Empty" ||
     (response.body._tag === "Uint8Array" && response.body.contentLength === 0) ||
@@ -300,7 +306,6 @@ const isUndefinedNotification = Effect.fnUntraced(function* (
 });
 
 const isInputRequired = Schema.is(McpSchema.InputRequired);
-const isProgressToken = Schema.is(McpSchema.ProgressToken);
 
 // Session tokens are `<payload>.<signature>`; registry tokens are a bare base64url secret.
 const looksLikeProviderToken = (token: string) => token.length > 0 && !token.includes(".");
@@ -1685,52 +1690,6 @@ const withToolSpans = Effect.fn("McpHttpServer.withToolSpans")(function* <A, E, 
   return yield* registration.pipe(Effect.provideService(McpServer.McpServer, tracingServer));
 });
 
-// Claude Code fails an HTTP call after 60 s without a response, or 5 minutes without progress.
-const PROGRESS_INTERVAL = Duration.seconds(20);
-// Outlasts request_secret's hour, then lets the client give up on a handler that never ends.
-const PROGRESS_REPORTS_MAX =
-  Duration.toSeconds("65 minutes") / Duration.toSeconds(PROGRESS_INTERVAL);
-
-/**
- * Reports progress while a call runs, so a client can tell a slow tool from a lost answer
- * without one timeout long enough for the slowest tool.
- */
-const withToolProgress = Effect.fn("McpHttpServer.withToolProgress")(function* <A, E, R>(
-  registration: Effect.Effect<A, E, R>,
-) {
-  const server = yield* McpServer.McpServer;
-  const reportingServer = McpServer.McpServer.of({
-    ...server,
-    addTool: Effect.fn("McpServer.addTool", { attributes: routineSpan })(function (options) {
-      return server.addTool({
-        ...options,
-        // Untraced: withToolSpans already opens a span per tool call.
-        handle: Effect.fnUntraced(function* (payload) {
-          const { requestMetadata } = yield* McpSchema.McpRequestContext;
-          const progressToken = requestMetadata?.progressToken;
-          if (!isProgressToken(progressToken)) return yield* options.handle(payload);
-          let progress = 0;
-          const reports = yield* Effect.sleep(PROGRESS_INTERVAL).pipe(
-            Effect.andThen(
-              Effect.suspend(() =>
-                server.notifications["notifications/progress"]({
-                  progressToken,
-                  progress: ++progress,
-                }),
-              ),
-            ),
-            Effect.repeat({ times: PROGRESS_REPORTS_MAX - 1 }),
-            Effect.ignore,
-            Effect.forkChild({ startImmediately: true }),
-          );
-          return yield* options.handle(payload).pipe(Effect.ensuring(Fiber.interrupt(reports)));
-        }),
-      });
-    }),
-  });
-  return yield* registration.pipe(Effect.provideService(McpServer.McpServer, reportingServer));
-});
-
 /**
  * A toolkit handler returns its tool's result type, so it cannot answer with a request for the
  * client's input. It leaves one in `McpClientInput` and ends, and that request is the answer.
@@ -1816,14 +1775,9 @@ export const toolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, 
   Layer.effectDiscard(
     withToolAnalytics(
       withToolResultCapture(
-        withToolProgress(
-          withToolSpans(
-            withClientInput(
-              withAdvertisedSchemas(
-                toolkit,
-                McpServer.registerToolkit(decodeAsAdvertised(toolkit)),
-              ),
-            ),
+        withToolSpans(
+          withClientInput(
+            withAdvertisedSchemas(toolkit, McpServer.registerToolkit(decodeAsAdvertised(toolkit))),
           ),
         ),
       ),
@@ -1853,9 +1807,9 @@ const imageToolRegistration = <Tools extends Record<string, Tool.Any>, A, E, R, 
   register: Effect.Effect<A, E, R>,
   handlers: McpToolAccess.HandlersLayer<Tools, EX, RX> & RequirePresentation<Tools>,
 ) =>
-  Layer.effectDiscard(
-    withToolAnalytics(withToolResultCapture(withToolProgress(withToolSpans(register)))),
-  ).pipe(Layer.provide(McpToolAccess.HandlersLayer.layer(handlers)));
+  Layer.effectDiscard(withToolAnalytics(withToolResultCapture(withToolSpans(register)))).pipe(
+    Layer.provide(McpToolAccess.HandlersLayer.layer(handlers)),
+  );
 
 export const layerHtmlToolkit = Layer.mergeAll(
   servedToolkitRegistration(HtmlRenderToolkit, HtmlHandlers.layerRender),
@@ -1942,7 +1896,10 @@ export const layerAttachmentToolkit = servedToolkitRegistration(
 export const layerPullRequestsToolkit = servedToolkitRegistration(
   PullRequestsToolkit,
   PullRequestsHandlers.layer,
-).pipe(Layer.provide(PullRequestWatchService.layer));
+).pipe(
+  // The same instance the watch reads, by layer memoization.
+  Layer.provide(Layer.merge(PullRequestWatchService.layer, AgentPullRequestEnds.layer)),
+);
 
 const layerIssuesToolkit = servedToolkitRegistration(IssuesToolkit, IssuesHandlers.layer);
 
@@ -1988,6 +1945,31 @@ export const layerInProcessMcpServer = McpServer.middleware<{
   { global: true },
 ).pipe(Layer.provideMerge(McpServer.McpServer.layer));
 
+// Well under the 60 s idle timeout of the MCP TypeScript SDK and the 120 s of Grok Build's.
+const PROGRESS_INTERVAL = Duration.seconds(30);
+const isProgressToken = Schema.is(McpSchema.ProgressToken);
+
+/**
+ * Secret cards, clones and device boots can take many minutes, while some MCP clients drop a call
+ * that stays silent. A call whose client asked for progress reports it until the call ends.
+ */
+const layerProgressHeartbeat = McpServer.middleware(
+  Effect.map(McpServer.McpServer, (server) => (effect, { method, requestContext }) => {
+    const progressToken = requestContext.requestMetadata?.progressToken;
+    if (method !== "tools/call" || !isProgressToken(progressToken)) return effect;
+    let progress = 0;
+    const heartbeat = Effect.suspend(() =>
+      server.notifications["notifications/progress"]({ progressToken, progress: ++progress }),
+    ).pipe(Effect.delay(PROGRESS_INTERVAL), Effect.forever);
+    return Effect.acquireUseRelease(
+      Effect.forkChild(heartbeat, { startImmediately: true }),
+      () => effect,
+      Fiber.interrupt,
+    );
+  }),
+  { global: true },
+);
+
 export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE, RR>) =>
   McpServer.layerHttp({
     name: "T3 Code",
@@ -1995,7 +1977,7 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
     path: MCP_HTTP_PATH,
     protocols: mcpProtocols,
     allowSessionTermination: true,
-    registrations,
+    registrations: Layer.merge(registrations, layerProgressHeartbeat),
   }).pipe(Layer.provide(layerMcpAuthMiddleware));
 
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
@@ -2176,7 +2158,11 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
             ),
           })
           .pipe(
-            Effect.provideService(McpSchema.McpServerClient, client),
+            // The outer call already reports progress for this request's token.
+            Effect.provideService(McpSchema.McpServerClient, {
+              ...client,
+              requestMetadata: undefined,
+            }),
             Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
             Effect.catch(
               (
@@ -2218,9 +2204,28 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
   });
 });
 
+const isCaptain = Effect.map(
+  Effect.serviceOption(McpInvocationContext.McpInvocationContext),
+  Option.exists((scope) => scope.capabilities.has("captain")),
+);
+
+/** A thread that became a captain can still name a tool from its earlier turns. */
+const layerCaptainCalls = McpServer.middleware()(
+  (effect, { method, target }) =>
+    method !== "tools/call" || CAPTAIN_TOOLS.has(target)
+      ? effect
+      : Effect.flatMap(isCaptain, (captain) =>
+          captain
+            ? Effect.fail(new McpSchema.InvalidParams({ message: CAPTAIN_TOOL_REFUSAL }))
+            : effect,
+        ),
+  { global: true },
+);
+
 /**
  * A provider session sending `MCP_TOOL_EXPOSURE_HEADER` (`deferred` or `deferred-proxy`)
- * lists only its core set (plus any tools dynamically loaded in `deferred` mode).
+ * lists only its core set (plus any tools dynamically loaded in `deferred` mode). A captain lists
+ * its own short set, however its client loads tools.
  * Calls are never gated, and every other client lists everything except `tool_search`/`tool_call`.
  */
 const layerDeferredListing = McpServer.visibility(
@@ -2238,6 +2243,9 @@ const layerDeferredListing = McpServer.visibility(
       ) {
         return false;
       }
+      if (Option.exists(scope, ({ capabilities }) => capabilities.has("captain"))) {
+        return CAPTAIN_TOOLS.has(target);
+      }
       const mode = parseMcpToolExposureMode(headers[MCP_TOOL_EXPOSURE_HEADER]);
       if (mode === undefined || providerSessionId === undefined) {
         return target !== McpToolExposure.TOOL_SEARCH && target !== McpToolExposure.TOOL_CALL;
@@ -2253,6 +2261,7 @@ export const layerToolSearch = Layer.mergeAll(
   servedToolkitRegistration(ToolSearchToolkit, ToolSearchHandlers.layer),
   Layer.effectDiscard(registerToolCall()),
   layerDeferredListing,
+  layerCaptainCalls,
 ).pipe(Layer.provide(layerToolExposure));
 
 /**

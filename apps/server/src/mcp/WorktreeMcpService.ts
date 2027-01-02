@@ -25,6 +25,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
@@ -111,6 +112,7 @@ const withRepositoryHooksFor = (projectCommands: Effect.Effect<TaskFolders.Proje
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const projects = yield* ProjectService.ProjectService;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -227,19 +229,26 @@ const make = Effect.gen(function* () {
           .listLocalBranchNames(projectCwd)
           .pipe(asOperationFailed("Unable to list branches"))
       : [];
-    if (localBranchNames.includes(branch)) {
+    const blocking = yield* gitWorkflow.findBlockingBranch({
+      cwd: projectCwd,
+      branch,
+      localBranchNames,
+      // A task folder picks a free name when only the case differs.
+      exactCase: taskPlan !== null,
+    });
+    if (blocking?.relation === "same") {
       const existingRef = yield* gitWorkflow
-        .listRefs({ cwd: projectCwd, query: branch, refKind: "local" })
+        .listRefs({ cwd: projectCwd, query: blocking.name, refKind: "local" })
         .pipe(
           Effect.map((result) =>
-            result.refs.find((ref) => ref.name === branch && ref.isRemote !== true),
+            result.refs.find((ref) => ref.name === blocking.name && ref.isRemote !== true),
           ),
           Effect.orElseSucceed(() => undefined),
         );
       const checkoutPath = existingRef?.worktreePath ?? null;
       return yield* failure(
         "invalid_request",
-        `Branch '${branch}' already exists${
+        `Branch '${blocking.name}' already exists${
           checkoutPath === null ? "" : ` and is checked out at '${checkoutPath}'`
         }. Choose a different branch name, or delete the existing branch${
           checkoutPath === null ? "" : " and its worktree"
@@ -248,16 +257,14 @@ const make = Effect.gen(function* () {
     }
 
     // Task folders can flatten temporary names or let the project's layout choose the checkout.
-    if (taskPlan === null || (!taskPlan.laysOutFolder && !isTemporaryWorktreeBranch(branch))) {
-      const conflict = localBranchNames.find(
-        (name) => name.startsWith(`${branch}/`) || branch.startsWith(`${name}/`),
+    if (
+      blocking !== undefined &&
+      (taskPlan === null || (!taskPlan.laysOutFolder && !isTemporaryWorktreeBranch(branch)))
+    ) {
+      return yield* failure(
+        "invalid_request",
+        `Branch '${branch}' conflicts with existing branch '${blocking.name}'. Choose a different branch name.`,
       );
-      if (conflict !== undefined) {
-        return yield* failure(
-          "invalid_request",
-          `Branch '${branch}' conflicts with existing branch '${conflict}'. Choose a different branch name.`,
-        );
-      }
     }
 
     let baseRef = input.baseRef;
@@ -745,6 +752,17 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const isRepository = (cwd: string) =>
+    gitWorkflow.repositoryRoot(cwd).pipe(Effect.map((root) => root !== null));
+
+  // A removed worktree's leftover folder has no `.git`, so Git answers for a repository around it.
+  const isOwnCheckout = (worktreePath: string) =>
+    fileSystem
+      .exists(path.join(worktreePath, ".git"))
+      .pipe(
+        Effect.flatMap((hasGit) => (hasGit ? isRepository(worktreePath) : Effect.succeed(false))),
+      );
+
   const status: WorktreeMcpService["Service"]["status"] = Effect.fn("WorktreeMcpService.status")(
     function* (callerScope, input) {
       yield* requireCapability(callerScope);
@@ -756,10 +774,18 @@ const make = Effect.gen(function* () {
       const defaultStartFromOrigin = yield* readDefaultStartFromOrigin(project.id);
       const { worktreePath, branch: recordedBranch } = projection.thread;
       // The record follows HEAD only while a client watches it or at turn end; ask Git instead.
-      const checkedOutBranch =
-        worktreePath === null
-          ? null
-          : yield* gitWorkflow.currentBranch(worktreePath).pipe(Effect.orElseSucceed(() => null));
+      const checkout = worktreePath ?? project.workspaceRoot;
+      const checkedOutBranch = yield* gitWorkflow.currentBranch(checkout).pipe(
+        Effect.filterOrElse(
+          (branch) => branch !== null || recordedBranch === null,
+          () =>
+            // A project can be a subfolder of its repository, with no `.git` of its own.
+            (worktreePath === null ? isRepository(checkout) : isOwnCheckout(checkout)).pipe(
+              Effect.map((detached) => (detached ? null : recordedBranch)),
+            ),
+        ),
+        Effect.orElseSucceed(() => recordedBranch),
+      );
       if (
         worktreePath !== null &&
         checkedOutBranch !== null &&
@@ -773,7 +799,7 @@ const make = Effect.gen(function* () {
         threadId: targetThreadId,
         attached: worktreePath !== null,
         worktreePath,
-        branch: checkedOutBranch ?? recordedBranch,
+        branch: checkedOutBranch,
         projectWorkspaceRoot: project.workspaceRoot,
         defaultStartFromOrigin,
       };
@@ -806,6 +832,7 @@ export const layer: Layer.Layer<
   never,
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
+  | Path.Path
   | ThreadManagementService.ThreadManagementService
   | ProjectService.ProjectService
   | ServerSettings.ServerSettingsService

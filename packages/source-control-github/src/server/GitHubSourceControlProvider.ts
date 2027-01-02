@@ -1284,9 +1284,11 @@ export const make = Effect.gen(function* () {
           undefined,
           remotes,
         ).pipe(Effect.orElseSucceed(() => null));
-        if (!selection) return false;
+        if (!selection) return null;
         const { locator } = selection;
-        return locator === null || `${locator.owner}/${locator.name}`.toLowerCase() === target;
+        return locator === null
+          ? null
+          : `${locator.owner}/${locator.name}`.toLowerCase() === target;
       },
     ),
     // `gh pr create` run in the checkout, as an agent in a T3 worktree often does, takes its base
